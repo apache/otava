@@ -394,7 +394,8 @@ def data_selector_from_args(args: argparse.Namespace) -> DataSelector:
 
 def setup_analysis_options_parser(parser: argparse.ArgumentParser):
     parser.add_argument(
-        "-P, --p-value",
+        "-P",
+        "--p-value",
         dest="pvalue",
         type=float,
         default=0.001,

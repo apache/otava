@@ -160,12 +160,16 @@ def test_otava_analyze_help_output():
                      [--attrs LIST] [--since-commit STRING | --since-version STRING |
                      --since DATE] [--until-commit STRING | --until-version STRING | --until DATE]"""
         magnitude_option = "  -M, --magnitude MAGNITUDE"
+        p_value_option = "  -P, --p-value PVALUE  maximum accepted P-value of a change-point; P denotes the probability that"
     else:
         usage_filter_lines = """\
                      [--attrs LIST]
                      [--since-commit STRING | --since-version STRING | --since DATE]
                      [--until-commit STRING | --until-version STRING | --until DATE]"""
         magnitude_option = "  -M MAGNITUDE, --magnitude MAGNITUDE"
+        p_value_option = """\
+  -P PVALUE, --p-value PVALUE
+                        maximum accepted P-value of a change-point; P denotes the probability that"""
 
     usage_and_options = f"""\
 usage: otava analyze [-h] [--config-file CONFIG_FILE] [--csv-delimiter CSV_DELIMITER]
@@ -184,7 +188,7 @@ usage: otava analyze [-h] [--config-file CONFIG_FILE] [--csv-delimiter CSV_DELIM
                      [--notify-slack NOTIFY_SLACK [NOTIFY_SLACK ...]] [--cph-report-since DATE]
                      [--output {{log,json,regressions_only}}] [--branch [STRING]] [--metrics LIST]
 {usage_filter_lines}
-                     [--last COUNT] [-P, --p-value PVALUE] [-M MAGNITUDE] [--window WINDOW]
+                     [--last COUNT] [-P PVALUE] [-M MAGNITUDE] [--window WINDOW]
                      [--orig-edivisive]
                      tests [tests ...]
 
@@ -220,7 +224,7 @@ options:
                         the version at the end of the time span to analyze
   --until DATE          the end of the time span to analyze; same syntax as --since
   --last COUNT          the number of data points to take from the end of the series
-  -P, --p-value PVALUE  maximum accepted P-value of a change-point; P denotes the probability that
+{p_value_option}
                         the change-point has been found by a random coincidence, rather than a
                         real difference between the data distributions
 {magnitude_option}"""
