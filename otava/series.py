@@ -183,17 +183,9 @@ class AnalyzedSeries:
             values = series.data[metric].copy()
             if options.orig_edivisive:
                 change_points, _ = compute_change_points_orig(
-                    values,
-                    max_pvalue=options.max_pvalue,
+                    values, max_pvalue=options.max_pvalue, seed=options.seed,
                 )
-                for c in change_points:
-                    c.metric = metric
-                    cpg = ChangePointGroup(
-                        time=series.time[c.index],
-                        attributes=series.attributes_at(c.index),
-                        changes={metric: c},
-                    )
-                    result.append(cpg)
+                weak_cps = []
             else:
                 change_points, weak_cps = compute_change_points(
                     values,
@@ -201,22 +193,22 @@ class AnalyzedSeries:
                     max_pvalue=options.max_pvalue,
                     min_magnitude=options.min_magnitude,
                 )
-                for c in weak_cps:
-                    c.metric = metric
-                    cpg = ChangePointGroup(
-                        time=series.time[c.index],
-                        attributes=series.attributes_at(c.index),
-                        changes={metric: c},
-                    )
-                    weak_change_points.append(cpg)
-                for c in change_points:
-                    c.metric = metric
-                    cpg = ChangePointGroup(
-                        time=series.time[c.index],
-                        attributes=series.attributes_at(c.index),
-                        changes={metric: c},
-                    )
-                    result.append(cpg)
+            for c in weak_cps:
+                c.metric = metric
+                cpg = ChangePointGroup(
+                    time=series.time[c.index],
+                    attributes=series.attributes_at(c.index),
+                    changes={metric: c},
+                )
+                weak_change_points.append(cpg)
+            for c in change_points:
+                c.metric = metric
+                cpg = ChangePointGroup(
+                    time=series.time[c.index],
+                    attributes=series.attributes_at(c.index),
+                    changes={metric: c},
+                )
+                result.append(cpg)
 
         return result, weak_change_points
 
@@ -254,6 +246,9 @@ class AnalyzedSeries:
         return self._validate_append(time, new_data, attributes) is None
 
     def _validate_append(self, time, new_data, attributes):
+        if self.options.orig_edivisive:
+            return NotImplementedError("append() is unsupported for original E-Divisive")
+
         # appending updates the cached results, so they must exist first
         self.__ensure_change_points_computed()
         if not isinstance(time, list):
@@ -278,7 +273,9 @@ class AnalyzedSeries:
         """
         Append new data points to the underlying series and recompute change points.
 
-        The recompute is done efficiently, only the tail of the Series() is recomputed.
+        Split/merge recomputes the tail of each updated metric incrementally.
+        With original E-Divisive, this method raises NotImplementedError.
+        To use that algorithm with more observations, analyze the extended series.
 
         Parameters are the same as for the constructor. Just the metrics are missing, it is required
         to have the same metrics or a subset in the new data,
@@ -316,7 +313,7 @@ class AnalyzedSeries:
                 if cp.index < len(self.__series.data[metric]) - new_data_len - 1
             ]
             change_points, weak_cps = compute_change_points(
-                self.__series.data[metric],
+                self.__series.data[metric].copy(),
                 window_len=self.options.window_len,
                 max_pvalue=self.options.max_pvalue,
                 min_magnitude=self.options.min_magnitude,
