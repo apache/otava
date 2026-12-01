@@ -545,27 +545,24 @@ def test_orig_edivisive(seed):
     assert restored.options.seed == seed
 
 
-def test_orig_edivisive_append_preserves_algorithm():
-    """An unchanged appended value must not erase an old original E-Divisive boundary."""
-    values = [1.] * 20 + [5.] * 280
+def test_orig_edivisive_rejects_append_before_analysis(monkeypatch):
     analyzed = Series(
-        "append", None, list(range(300)), {"latency": Metric()},
-        {"latency": values.copy()}, {},
-    ).analyze(AnalysisOptions(orig_edivisive=True, seed=1))
-    assert [group.time for group in analyzed.change_points_by_time] == [20]
+        "append", None, [0, 1], {"latency": Metric()},
+        {"latency": [1.0, 2.0]}, {"commit": ["a", "b"]},
+    ).analyze(AnalysisOptions(orig_edivisive=True))
 
-    updated, weak = analyzed.append([300], {"latency": [5.]}, {})
-    points = analyzed.change_points.get_change_points_for_metric("latency")
-    fresh, _ = compute_change_points_orig(values + [5.], seed=1)
+    def unexpected_analysis(*args, **kwargs):
+        pytest.fail("Checking an unsupported append triggered change-point detection")
 
-    assert [p.index for p in points] == [p.index for p in fresh] == [20]
-    assert [p.index for p in updated.get_change_points_for_metric("latency")] == [20]
-    assert isinstance(points[0].stats, PermutationStats)
-    assert points[0].qhat == fresh[0].qhat
-    np.testing.assert_array_equal(points[0].stats.permuted_qhats, fresh[0].stats.permuted_qhats)
-    assert len(weak) == 0
-    assert len(analyzed.weak_change_points) == 0
-    assert [group.time for group in analyzed.change_points_by_time] == [20]
+    monkeypatch.setattr("otava.series.compute_change_points_orig", unexpected_analysis)
+    update = ([2], {"latency": [3.0]}, {"commit": "c"})
+    assert analyzed.can_append(*update) is False
+    with pytest.raises(NotImplementedError, match="original E-Divisive"):
+        analyzed.append(*update)
+
+    assert analyzed.time() == [0, 1]
+    assert analyzed.data("latency") == [1.0, 2.0]
+    assert analyzed.attribute_values("commit") == ["a", "b"]
 
 
 def test_series_sparse_commits():
