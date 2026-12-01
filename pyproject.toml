@@ -21,7 +21,8 @@ version = "0.7.1"
 description = "Apache Otava (Incubating): Change Detection for Continuous Performance Engineering"
 readme = "README.md"
 requires-python = ">=3.8,<3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "DISCLAIMER"]
 authors = [
     { name = "Apache Otava (Incubating)", email = "dev@otava.apache.org" }
 ]
@@ -73,7 +74,7 @@ Repository = "https://github.com/apache/otava"
 "Bug Tracker" = "https://github.com/apache/otava/issues"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
