@@ -21,7 +21,8 @@ version = "0.8.0"
 description = "Apache Otava (Incubating): Change Detection for Continuous Performance Engineering"
 dynamic = ["readme"]
 requires-python = ">=3.10,<3.15"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "DISCLAIMER"]
 authors = [
     { name = "Apache Otava (Incubating)", email = "dev@otava.apache.org" }
 ]
@@ -94,7 +95,7 @@ Repository = "https://github.com/apache/otava"
 "Bug Tracker" = "https://github.com/apache/otava/issues"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 # This piece of Python build magic invokes hatch_build.py that
