@@ -92,7 +92,10 @@ class Postgres:
 
     def fetch_data(self, query: str, params: tuple = None):
         cursor = self.__get_conn().cursor()
-        cursor.execute(query, params)
+        if params is None:
+            cursor.execute(query)
+        else:
+            cursor.execute(query, params)
         columns = [c[0] for c in cursor.description]
         return (columns, cursor.fetchall())
 
