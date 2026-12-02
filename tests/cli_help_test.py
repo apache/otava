@@ -159,19 +159,23 @@ def test_otava_analyze_help_output():
         usage_tail = """\
                      [--metrics LIST] [--attrs LIST] [--since-commit STRING |
                      --since-version STRING | --since DATE] [--until-commit STRING |
-                     --until-version STRING | --until DATE] [--last COUNT] [-P, --p-value PVALUE]
+                     --until-version STRING | --until DATE] [--last COUNT] [-P PVALUE]
                      [-M MAGNITUDE] [--window WINDOW] [--orig-edivisive]
                      tests [tests ...]"""
         magnitude_option = "  -M, --magnitude MAGNITUDE"
+        p_value_option = "  -P, --p-value PVALUE  maximum accepted P-value of a change-point; P denotes the probability that"
     else:
         usage_tail = """\
                      [--metrics LIST] [--attrs LIST]
                      [--since-commit STRING | --since-version STRING | --since DATE]
                      [--until-commit STRING | --until-version STRING | --until DATE]
-                     [--last COUNT] [-P, --p-value PVALUE] [-M MAGNITUDE] [--window WINDOW]
+                     [--last COUNT] [-P PVALUE] [-M MAGNITUDE] [--window WINDOW]
                      [--orig-edivisive]
                      tests [tests ...]"""
         magnitude_option = "  -M MAGNITUDE, --magnitude MAGNITUDE"
+        p_value_option = """\
+  -P PVALUE, --p-value PVALUE
+                        maximum accepted P-value of a change-point; P denotes the probability that"""
 
     usage_and_options = f"""\
 usage: otava analyze [-h] [--config-file CONFIG_FILE] [--csv-delimiter CSV_DELIMITER]
@@ -224,7 +228,7 @@ options:
                         the version at the end of the time span to analyze
   --until DATE          the end of the time span to analyze; same syntax as --since
   --last COUNT          the number of data points to take from the end of the series
-  -P, --p-value PVALUE  maximum accepted P-value of a change-point; P denotes the probability that
+{p_value_option}
                         the change-point has been found by a random coincidence, rather than a
                         real difference between the data distributions
 {magnitude_option}"""
@@ -411,7 +415,7 @@ InfluxDB Options:
   --influxdb-token INFLUXDB_TOKEN
                         InfluxDB 3 database token [env var: INFLUXDB_TOKEN]
 
- In general, command-line values override environment variables which override defaults.
+In general, command-line values override environment variables which override defaults.
 """
     )
 
@@ -512,7 +516,7 @@ InfluxDB Options:
   --influxdb-token INFLUXDB_TOKEN
                         InfluxDB 3 database token [env var: INFLUXDB_TOKEN]
 
- In general, command-line values override environment variables which override defaults.
+In general, command-line values override environment variables which override defaults.
 """
     )
 
@@ -610,7 +614,7 @@ InfluxDB Options:
   --influxdb-token INFLUXDB_TOKEN
                         InfluxDB 3 database token [env var: INFLUXDB_TOKEN]
 
- In general, command-line values override environment variables which override defaults.
+In general, command-line values override environment variables which override defaults.
 """
     )
 
@@ -714,7 +718,7 @@ InfluxDB Options:
   --influxdb-token INFLUXDB_TOKEN
                         InfluxDB 3 database token [env var: INFLUXDB_TOKEN]
 
- In general, command-line values override environment variables which override defaults.
+In general, command-line values override environment variables which override defaults.
 """
     )
 
@@ -811,6 +815,6 @@ InfluxDB Options:
   --influxdb-token INFLUXDB_TOKEN
                         InfluxDB 3 database token [env var: INFLUXDB_TOKEN]
 
- In general, command-line values override environment variables which override defaults.
+In general, command-line values override environment variables which override defaults.
 """
     )

@@ -14,6 +14,7 @@
 # KIND, either express or implied.  See the License for the
 # specific language governing permissions and limitations
 # under the License.
+import argparse
 import csv
 import tempfile
 import textwrap
@@ -25,10 +26,24 @@ from unittest.mock import patch
 import pytest
 
 import otava.series
-from otava.main import script_main
+from otava.main import (
+    analysis_options_from_args,
+    script_main,
+    setup_analysis_options_parser,
+)
 
 
 class CliOptionsTest(unittest.TestCase):
+
+    def test_p_value_option_is_registered(self):
+        parser = argparse.ArgumentParser()
+        setup_analysis_options_parser(parser)
+
+        for flag in ("-P", "--p-value"):
+            options = analysis_options_from_args(parser.parse_args([flag, "0.01"]))
+            assert options.max_pvalue == 0.01
+
+        assert analysis_options_from_args(parser.parse_args([])).max_pvalue == 0.001
 
     # Test --deterministic-edivisive in various ways
     def test_no_cli_option(self):

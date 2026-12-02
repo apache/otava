@@ -394,7 +394,8 @@ def data_selector_from_args(args: argparse.Namespace) -> DataSelector:
 
 def setup_analysis_options_parser(parser: argparse.ArgumentParser):
     parser.add_argument(
-        "-P, --p-value",
+        "-P",
+        "--p-value",
         dest="pvalue",
         type=float,
         default=0.001,
@@ -546,6 +547,13 @@ def create_otava_cli_parser() -> argparse.ArgumentParser:
         help="validates the tests and metrics defined in the configuration",
         parents=[subparser_parent],
     )
+
+    for subparser in subparsers.choices.values():
+        if not any(action.env_var for action in subparser._actions):
+            subparser.epilog = (
+                "In general, command-line values override environment variables "
+                "which override defaults."
+            )
 
     return parser
 
