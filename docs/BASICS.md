@@ -111,8 +111,9 @@ to exit with status `3` when any change points are found, so a CI job can fail o
 $ otava analyze local.sample --fail-on-change
 ```
 
-Exit status `1` is reserved for errors such as malformed configuration or unreadable input data, so a
-CI job can tell an actual regression apart from a broken run.
+Exit status `1` indicates an error that stops the command, such as a malformed configuration. Some
+per-test failures, for example unreadable input data for one test, are logged and skipped instead,
+so the run can still exit with status `0` or `3`.
 
 Combine `--fail-on-change` with `--output regressions_only` for a short report that lists only the
 regressions.
