@@ -16,46 +16,20 @@
 # under the License.
 
 import copy
-from dataclasses import dataclass, replace
 from typing import List, Optional, Sequence, SupportsFloat, Tuple
 
-from scipy.stats import ttest_ind_from_stats
-
 from otava.change_point_divisive.base import (
-    BaseStats,
-    CandidateChangePoint,
     ChangePoint,
     GenericStats,
-    SignificanceTester,
 )
 from otava.change_point_divisive.calculator import PairDistanceCalculator
 from otava.change_point_divisive.detector import ChangePointDetector
 from otava.change_point_divisive.significance_test import (
     PermutationsSignificanceTester,
     PermutationStats,
+    TTestSignificanceTester,
+    TTestStats,
 )
-
-
-@dataclass
-class TTestStats(BaseStats):
-    """
-    Statistics related to the calculation of a two-sided Student's T-test.
-
-    Note that p-value is already in BaseStats.
-    """
-    tstatistic: float = 0.0
-    degrees_of_freedom: int = 0
-
-    def copy(self):
-        # replace() preserves the subclass
-        return replace(self)
-
-    def to_json(self):
-        obj = super().to_json()
-        obj["tstatistic"] = self.tstatistic
-        obj["degrees_of_freedom"] = self.degrees_of_freedom
-        return obj
-
 
 # Generic Change Point List
 GenCPList = List[ChangePoint[GenericStats]]
@@ -63,48 +37,6 @@ GenCPList = List[ChangePoint[GenericStats]]
 PermCPList = List[ChangePoint[PermutationStats]]
 # T-test Change Point List
 TtestCPList = List[ChangePoint[TTestStats]]
-
-
-# TODO: Move to change_point_divisive.significance_test
-class TTestSignificanceTester(SignificanceTester):
-    """
-    Uses two-sided Student's T-test to decide if a candidate change point
-    splits the series into pieces that are significantly different from each other.
-    This test is good if the data between the change points have normal distribution.
-    It works well even with tiny numbers of points (<10).
-    """
-
-    def compare(self, left: Sequence[SupportsFloat], right: Sequence[SupportsFloat]) -> TTestStats:
-        # defaults
-        p = 1.0
-        t = 0.0
-
-        base_stats = super().compare(left, right)
-        n_1, n_2 = len(left), len(right)
-        df = n_1 + n_2 - 2
-        # While "degrees of freedom" is a parameter that is here coming out of the use of T-Test,
-        # this is actually the same requirement as can be expressed more intuitively as:
-        # We need at least 3 data points to find a statistically significant change point.
-        # This is because if we had only 2 points, they can be either equal or different, but if they
-        # are different, we have no context for how different they have to be to be statistically significant.
-        if df > 0:
-            (t, p) = ttest_ind_from_stats(
-                base_stats.mean_1, base_stats.std_1, n_1,
-                base_stats.mean_2, base_stats.std_2, n_2,
-                equal_var=True, alternative="two-sided",
-            )
-
-        return TTestStats(pvalue=p, mean_1=base_stats.mean_1, mean_2=base_stats.mean_2, std_1=base_stats.std_1, std_2=base_stats.std_2, tstatistic=t, degrees_of_freedom=df)
-
-    def change_point(
-        self,
-        candidate: CandidateChangePoint,
-        series: Sequence[SupportsFloat],
-        intervals: List[slice],
-    ) -> ChangePoint[TTestStats]:
-        left, right = self.get_sides(candidate, series, intervals)
-        stats = self.compare(left, right)
-        return ChangePoint.from_candidate(candidate, stats)
 
 
 def merge(
