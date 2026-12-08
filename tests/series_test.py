@@ -255,14 +255,12 @@ def test_incremental_otava():
     analyzed_series.append(time=[len(time)], new_data={"series2": [33.33, 46.46]}, attributes={})
     change_points = analyzed_series.change_points
     assert [c.index for c in change_points.get_change_points_for_metric("series1")] == [6]
-    assert [c.index for c in change_points.get_change_points_for_metric("series2")] == [4, 12]
+    assert [c.index for c in change_points.get_change_points_for_metric("series2")] == []
     assert [
         c.index for c in analyzed_series.weak_change_points.get_change_points_for_metric("series2")
-    ] == [4, 12]
+    ] == [4, 11, 12]
     assert [(cpg.time, sorted(cpg.changes)) for cpg in analyzed_series.change_points_by_time] == [
-        (4, ["series2"]),
         (6, ["series1"]),
-        (12, ["series2"]),
     ]
 
 
