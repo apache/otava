@@ -303,7 +303,7 @@ class Otava:
 def setup_data_selector_parser(parser: argparse.ArgumentParser):
     parser.add_argument(
         "--branch", metavar="STRING", dest="branch", help="name of the branch", nargs="?",
-        env_var="BRANCH"
+        env_var="BRANCH", default=argparse.SUPPRESS
     )
     parser.add_argument(
         "--metrics",
@@ -369,8 +369,9 @@ def setup_data_selector_parser(parser: argparse.ArgumentParser):
 
 def data_selector_from_args(args: argparse.Namespace) -> DataSelector:
     data_selector = DataSelector()
-    if args.branch:
-        data_selector.branch = args.branch
+    branch = getattr(args, "branch", None)
+    if branch:
+        data_selector.branch = branch
     if args.metrics is not None:
         data_selector.metrics = list(args.metrics.split(","))
     if args.attributes is not None:

@@ -133,6 +133,8 @@ class NestedYAMLConfigFileParser(configargparse.ConfigFileParser):
         InfluxDBConfig.NAME,
     ]
 
+    TOP_LEVEL_CLI_KEYS = ["branch"]
+
     def parse(self, stream):
         yaml = YAML(typ="safe")
         config_data = yaml.load(stream)
@@ -145,6 +147,14 @@ class NestedYAMLConfigFileParser(configargparse.ConfigFileParser):
                 # Flatten only the config sections that correspond to CLI arguments
                 self._flatten_dict(value, flattened_dict, f"{key}-")
             # Ignore other sections like 'templates' and 'tests' - they shouldn't become CLI arguments
+
+        for key in self.TOP_LEVEL_CLI_KEYS:
+            if key in config_data:
+                value = config_data[key]
+                if not isinstance(value, (str, int, float)):
+                    raise ValueError(f"Config property `{key}` must be a scalar value")
+                flattened_dict[key] = str(value)
+
         return flattened_dict
 
     def _flatten_dict(self, nested_dict, flattened_dict, prefix=''):
@@ -223,6 +233,7 @@ def create_config_parser() -> configargparse.ArgumentParser:
         allow_abbrev=False,  # required for correct parsing of nested values from config file
     )
     parser.add_argument('--config-file', is_config_file=True, help='Otava config file path', env_var="OTAVA_CONFIG")
+    parser.add_argument('--branch', help=configargparse.SUPPRESS, default=configargparse.SUPPRESS)
     add_service_option_groups(parser)
     return parser
 
