@@ -85,6 +85,14 @@ def test_calculator_candidate():
     assert test_candidate_ind == candidate.index
 
 
+def test_get_next_candidate_skips_two_point_intervals():
+    two_points = PairDistanceCalculator(np.array([1.0, 2.0]))
+    assert two_points.get_next_candidate([slice(0, 2)]) is None
+
+    three_points = PairDistanceCalculator(np.array([1.0, 2.0, 3.0]))
+    assert three_points.get_next_candidate([slice(0, 3)]) is not None
+
+
 def test_permutation_calculation():
     sequence = SEQUENCE.copy()
     calc = PairDistanceCalculator(sequence)
