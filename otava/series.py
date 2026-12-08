@@ -199,7 +199,7 @@ class AnalyzedSeries:
                     values,
                     window_len=options.window_len,
                     max_pvalue=options.max_pvalue,
-                    min_magnitude=options.min_magnitude,
+                    min_magnitude=options.min_magnitude_for(metric),
                 )
                 for c in weak_cps:
                     c.metric = metric
@@ -319,7 +319,7 @@ class AnalyzedSeries:
                 self.__series.data[metric],
                 window_len=self.options.window_len,
                 max_pvalue=self.options.max_pvalue,
-                min_magnitude=self.options.min_magnitude,
+                min_magnitude=self.options.min_magnitude_for(metric),
                 new_data=new_data_len,
                 old_weak_cp=old_weak_cp,
             )

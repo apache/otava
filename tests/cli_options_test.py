@@ -45,6 +45,32 @@ class CliOptionsTest(unittest.TestCase):
 
         assert analysis_options_from_args(parser.parse_args([])).max_pvalue == 0.001
 
+    def test_magnitude_option_accepts_global_value(self):
+        parser = argparse.ArgumentParser()
+        setup_analysis_options_parser(parser)
+
+        options = analysis_options_from_args(parser.parse_args(["-M", "0.05"]))
+        assert options.min_magnitude == 0.05
+        assert options.min_magnitude_by_metric == {}
+
+    def test_magnitude_option_accepts_per_metric_values(self):
+        parser = argparse.ArgumentParser()
+        setup_analysis_options_parser(parser)
+
+        options = analysis_options_from_args(
+            parser.parse_args(["-M", "0.01", "-M", "p50=0.05", "-M", "p99=0.2"])
+        )
+        assert options.min_magnitude == 0.01
+        assert options.min_magnitude_by_metric == {"p50": 0.05, "p99": 0.2}
+
+    def test_magnitude_option_rejects_invalid_values(self):
+        parser = argparse.ArgumentParser()
+        setup_analysis_options_parser(parser)
+
+        for value in ["p99=abc", "=0.1", "-0.1"]:
+            with pytest.raises(SystemExit):
+                parser.parse_args(["-M", value])
+
     # Test --deterministic-edivisive in various ways
     def test_no_cli_option(self):
         with patch('otava.series.compute_change_points') as mock_split:
