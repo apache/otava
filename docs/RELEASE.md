@@ -93,9 +93,9 @@ export OTAVA_SVN_REL=$HOME/svn/apache/otava-dist-release-repo
 While at it, make sure the paths exist.
 
 ```bash
-mkdir -p dirname $OTAVA_GIT_REPO
-mkdir -p dirname $OTAVA_SVN_DEV
-mkdir -p dirname $OTAVA_SVN_REL
+mkdir -p "$(dirname "$OTAVA_GIT_REPO")"
+mkdir -p "$(dirname "$OTAVA_SVN_DEV")"
+mkdir -p "$(dirname "$OTAVA_SVN_REL")"
 ```
 
 
@@ -184,10 +184,8 @@ The core of the release process is the build-vote-fix cycle. Each cycle produces
 export RELEASE_VERSION=...
 export RELEASE_CANDIDATE=rc...
 
-# And the repository paths from above
-export OTAVA_GIT_REPO=
-export OTAVA_SVN_DEV=
-export OTAVA_SVN_REL=
+# Use the repository paths configured above; do not reset them here.
+cd "$OTAVA_GIT_REPO"
 
 ```
 
@@ -223,6 +221,8 @@ Check /pyproject.toml, it should have a line:
 ```
 version = $RELEASE_VERSION
 ```
+
+Run `uv lock` to regenerate `uv.lock` after changing the project version.
 
 IMPORTANT: Note that above the pyproject version and the release-notes file are already set to $RELEASE_VERSION-incubating, but below tag and commit message will be $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE. If there are several release candidates, you should edit/add to the same release-notes file as above. (This is git, after all...) The commit message on the other hand should use @RELEASE_VERSION-incubating-$RELEASE_CANDIDATE and if there are more than one candidate and vote, then the following commit and tag increase by 1.
 
@@ -271,7 +271,7 @@ gpg --verify apache_otava-$RELEASE_VERSION.tar.gz.asc apache_otava-$RELEASE_VERS
 Create and verify checksum for source release candidate:
 
 ```bash
-cd release
+cd "$OTAVA_GIT_REPO/release"
 sha512sum apache-otava-$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE-src.tar.gz > apache-otava-$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE-src.tar.gz.sha512
 
 sha512sum --check apache-otava-$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE-src.tar.gz.sha512
@@ -290,13 +290,15 @@ sha512sum --check apache_otava-$RELEASE_VERSION-py3-none-any.whl.sha512
 
 ### Publish Release Candidate
 
+Release candidates must be staged in `dist/dev/incubator/otava`, never in `dist/release`. Only promote them after both the project and Incubator votes pass.
+
 ```bash
-cp -r release $OTAVA_SVN_DEV/$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE
+cp -r "$OTAVA_GIT_REPO/release" $OTAVA_SVN_DEV/$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE
 cd $OTAVA_SVN_DEV
 svn update && svn status
 
 svn add $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE/
-svn ci -m "[otava] Upload $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE for review and voting"
+svn ci $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE -m "[otava] Upload $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE for review and voting"
 ```
 
 ### Publish PyPI artifacts on test.pypi.org
@@ -359,8 +361,7 @@ Checklist for reference:
 **If there are any issues found in the release candidate, reply on the vote thread to cancel the vote.** There’s no need to wait 72 hours. Proceed to the [In case project or Incubator vote fails...](RELEASE.md#in-case-project-or-incubator-vote-fails) section below and address the problem. However, some issues don’t require cancellation. For example, if an issue is found in the website pull request, just correct it on the spot and the vote can continue as-is.
 
 For cancelling a release, the release manager needs to send an email to the release candidate thread, stating that the release candidate is officially cancelled. Next, all artifacts created specifically for the RC in the previous steps need to be removed:
-- Delete the staging repository in Nexus
-- Remove the source / binary RC files from dist.apache.org
+- Remove the candidate directory from `dist/dev/incubator/otava` using the cleanup instructions below.
 - Delete the source code tag in git
 
 **If there are no issues**, reply on the vote thread to close the voting. Then, tally the votes in a separate email. Here’s an email template; please adjust as you see fit:
@@ -461,6 +462,31 @@ We will proceed with publishing the approved artifacts and sending out the annou
 
 Once the release candidate has been reviewed and approved by the project and Incubator community, the release should be finalized. This involves the final deployment of the release candidate to the release repositories, merging of the website changes, etc.
 
+### Set final source artifact names
+
+After both votes pass, rename the source archive and its `.asc` and `.sha512` files to drop the RC suffix. Update the filename in the checksum file, but keep the archive and signature as they are.
+
+```bash
+(
+set -e
+cd "$OTAVA_SVN_DEV/$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE"
+export SOURCE_CANDIDATE=apache-otava-$RELEASE_VERSION-incubating-$RELEASE_CANDIDATE-src.tar.gz
+export SOURCE_RELEASE=apache-otava-$RELEASE_VERSION-incubating-src.tar.gz
+
+sha512sum --check "$SOURCE_CANDIDATE.sha512"
+gpg --verify "$SOURCE_CANDIDATE.asc" "$SOURCE_CANDIDATE"
+for suffix in "" .asc .sha512; do
+    svn mv "$SOURCE_CANDIDATE$suffix" "$SOURCE_RELEASE$suffix"
+done
+# Regenerate the checksum record with the final filename; the digest is unchanged.
+sha512sum "$SOURCE_RELEASE" > "$SOURCE_RELEASE.sha512"
+sha512sum --check "$SOURCE_RELEASE.sha512"
+gpg --verify "$SOURCE_RELEASE.asc" "$SOURCE_RELEASE"
+svn diff
+svn ci . -m "[otava] Set final source artifact names for $RELEASE_VERSION-incubating"
+)
+```
+
 ### Publish Source Release
 
 ```bash
@@ -470,6 +496,7 @@ svn mv https://dist.apache.org/repos/dist/dev/incubator/otava/$RELEASE_VERSION-i
 ### Publish release tag on Github
 
 ```bash
+cd "$OTAVA_GIT_REPO"
 git checkout $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE
 git tag -a $RELEASE_VERSION-incubating -m "$RELEASE_VERSION-incubating"
 git push origin $RELEASE_VERSION-incubating
@@ -519,15 +546,30 @@ docker login
 RELEASE_VERSION=$RELEASE_VERSION-incubating uv run tox -e docker-push
 ```
 
-### Remove old release candidates from dist.apache.org
+The `docker-push` command also updates `latest`. When releasing multiple branches, publish the newest release last.
 
-In `otava-dist-release-repo`:
+### Remove superseded releases from dist.apache.org
+
+Keep only the latest release of each maintained branch in `dist/release`. Before removing an old release, verify its artifacts and sidecars are available at `https://archive.apache.org/dist/incubator/otava/`, and update any website links to use the archive.
 
 ```bash
+export OLD_RELEASE_VERSION=...
 cd $OTAVA_SVN_REL
 svn update && svn status
-svn rm $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE
-svn ci -m "[otava] Remove $RELEASE_VERSION-incubating-$RELEASE_CANDIDATE"
+svn rm $OLD_RELEASE_VERSION-incubating
+svn ci $OLD_RELEASE_VERSION-incubating -m "[otava] Remove superseded $OLD_RELEASE_VERSION-incubating"
+```
+
+### Remove old release candidates from dist.apache.org
+
+The successful candidate was moved to `dist/release`. Remove only cancelled or superseded candidates remaining in `dist/dev`:
+
+```bash
+export OLD_RELEASE_CANDIDATE=rc1
+cd $OTAVA_SVN_DEV
+svn update && svn status
+svn rm $RELEASE_VERSION-incubating-$OLD_RELEASE_CANDIDATE
+svn ci $RELEASE_VERSION-incubating-$OLD_RELEASE_CANDIDATE -m "[otava] Remove $RELEASE_VERSION-incubating-$OLD_RELEASE_CANDIDATE"
 ```
 
 ## Promote the release
