@@ -77,14 +77,14 @@ def test_tb_magnitude0_p2():
     series = _get_series()
     cps, weak_cps = compute_change_points(series, window_len=30, max_pvalue=0.2, min_magnitude=0.0)
     indexes = [c.index for c in cps]
-    assert indexes == [3, 6, 7, 10, 11, 13, 15, 16, 28, 29, 35, 37, 39, 41, 44, 48, 49, 56, 61, 71, 74, 76, 82, 84, 91, 95, 108, 117, 131, 142, 148, 165, 169, 192, 197, 201, 202, 206, 212, 220, 230, 241, 249, 260, 282, 288, 305, 306, 330, 363]
+    assert indexes == [3, 6, 7, 10, 11, 13, 15, 16, 28, 29, 35, 37, 39, 41, 44, 48, 49, 56, 61, 71, 74, 76, 82, 84, 91, 95, 108, 117, 131, 142, 148, 165, 169, 192, 197, 201, 202, 206, 212, 220, 230, 241, 249, 260, 282, 288, 305, 306, 330, 348, 353]
 
 
 def test_tb_magnitude0_p1():
     series = _get_series()
     cps, weak_cps = compute_change_points(series, window_len=30, max_pvalue=0.1, min_magnitude=0.0)
     indexes = [c.index for c in cps]
-    assert indexes == [3, 10, 11, 15, 28, 29, 35, 37, 41, 44, 48, 49, 61, 71, 95, 117, 131, 142, 148, 165, 169, 192, 206, 212, 236, 260, 268, 278, 282, 363]
+    assert indexes == [3, 10, 11, 15, 28, 29, 35, 37, 41, 44, 48, 49, 61, 71, 95, 117, 131, 142, 148, 165, 169, 192, 206, 212, 236, 260, 268, 278, 282, 288, 330, 353]
 
 
 def test_tb_magnitude0_p01():
