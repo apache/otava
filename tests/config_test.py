@@ -512,3 +512,25 @@ def test_subcommand_environment_options_remain_available(cli_config_file, monkey
 
     # Then the selector uses BRANCH unless --branch was supplied.
     assert data_selector_from_args(parsed).branch == (override or "environment-branch")
+
+
+def test_config_file_sets_branch(tmp_path):
+    config = tmp_path / "branch.yaml"
+    config.write_text("branch: config-branch\n")
+
+    parsed = create_otava_cli_parser().parse_args(
+        ["analyze", "--config-file", str(config), "sample"]
+    )
+
+    assert data_selector_from_args(parsed).branch == "config-branch"
+
+
+def test_cli_branch_overrides_config_file(tmp_path):
+    config = tmp_path / "branch.yaml"
+    config.write_text("branch: config-branch\n")
+
+    parsed = create_otava_cli_parser().parse_args(
+        ["analyze", "--config-file", str(config), "--branch", "cli-branch", "sample"]
+    )
+
+    assert data_selector_from_args(parsed).branch == "cli-branch"

@@ -194,7 +194,8 @@ tests:
 
 When developing a feature, you may want to analyze performance test results from a specific branch
 to detect any regressions introduced by your changes. The `--branch` option allows you to run
-change-point analysis on branch-specific data.
+change-point analysis on branch-specific data. The branch can also be set with the `BRANCH`
+environment variable or with the top-level `branch` key in the config file.
 
 ### Configuration
 
