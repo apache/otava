@@ -17,7 +17,7 @@
 
 [project]
 name = "apache-otava"
-version = "0.8.1"
+version = "0.8.2"
 description = "Apache Otava (Incubating): Change Detection for Continuous Performance Engineering"
 dynamic = ["readme"]
 requires-python = ">=3.10,<3.15"
