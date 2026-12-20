@@ -710,7 +710,7 @@ class JsonImporter(Importer):
         attr_names = set()
         list_of_json_obj = self.inputfile(test_conf)
         for result in list_of_json_obj:
-            attr_names.update(result.get("attributes", {}))
+            attr_names.update(result.get("attributes", {}).keys())
         return [m for m in attr_names]
 
 
