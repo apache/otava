@@ -54,7 +54,8 @@ dependencies = [
     "slack-sdk>=3.39.0",
     "google-cloud-bigquery>=3.38.0",
     "pg8000>=1.31.5",
-    "configargparse>=1.7.1",
+    # With 1.10, --config-file after a subcommand silently drops service settings.
+    "configargparse>=1.7.1,<1.10",
 
     # For Python 3.10: last series that supports it
     "scipy>=1.15,<1.16; python_version < '3.11'",
