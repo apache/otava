@@ -15,6 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import json
 from datetime import datetime
 
 import pytest
@@ -27,6 +28,7 @@ from otava.importer import (
     CsvImporter,
     DataImportError,
     HistoStatImporter,
+    JsonImporter,
     PostgresImporter,
 )
 from otava.test_config import (
@@ -37,6 +39,7 @@ from otava.test_config import (
     GraphiteMetric,
     GraphiteTestConfig,
     HistoStatTestConfig,
+    JsonTestConfig,
     PostgresMetric,
     PostgresTestConfig,
     TestConfigError,
@@ -60,6 +63,32 @@ def data_selector():
     selector = DataSelector()
     selector.since_time = datetime(1970, 1, 1, 1, 1, 1, tzinfo=pytz.UTC)
     return selector
+
+
+@pytest.mark.parametrize("with_attributed_run", [False, True])
+def test_import_json_with_missing_attributes(tmp_path, with_attributed_run):
+    path = tmp_path / "sample.json"
+    results = [{"timestamp": 1711929600, "metrics": [{"name": "throughput", "value": 4821.0}]}]
+    if with_attributed_run:
+        results.append(
+            {
+                "timestamp": 1712016000,
+                "metrics": [{"name": "throughput", "value": 5013.0}],
+                "attributes": {"commit": "b7d2e45"},
+            }
+        )
+    path.write_text(json.dumps(results), encoding="utf-8")
+
+    config = JsonTestConfig(name="test", file=str(path), base_branch=None)
+    series = JsonImporter().fetch_data(config)
+
+    assert series.time == [result["timestamp"] for result in results]
+    if with_attributed_run:
+        assert series.data == {"throughput": [4821.0, 5013.0]}
+        assert series.attributes == {"commit": [None, "b7d2e45"]}
+    else:
+        assert series.data == {"throughput": [4821.0]}
+        assert series.attributes == {}
 
 
 def test_import_csv():

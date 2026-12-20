@@ -676,7 +676,7 @@ class JsonImporter(Importer):
                 data[metric["name"]].append(metric["value"])
                 metrics[metric["name"]] = Metric(1, 1.0)
         for a in attr_names:
-            attributes[a] = [o["attributes"][a] for o in list_of_json_obj]
+            attributes[a] = [o.get("attributes", {}).get(a) for o in list_of_json_obj]
 
         # Leave last n points:
         time = time[-selector.last_n_points :]
@@ -710,8 +710,7 @@ class JsonImporter(Importer):
         attr_names = set()
         list_of_json_obj = self.inputfile(test_conf)
         for result in list_of_json_obj:
-            for a in result["attributes"].keys():
-                attr_names.add(a)
+            attr_names.update(result.get("attributes", {}))
         return [m for m in attr_names]
 
 

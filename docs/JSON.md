@@ -85,6 +85,7 @@ The input file must be a JSON array. Each element represents a single benchmark 
 - **Type:** object (string → string)
 - **Required:** no
 - Arbitrary key-value pairs describing the run context (e.g. branch, commit, version).
+- Without branch-based filtering, a run can omit the attributes object. If another included run defines an attribute that this run lacks, the missing value is recorded as null.
 - The `branch` key is required only when using branch-based filtering.
 ---
 
