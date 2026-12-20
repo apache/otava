@@ -27,6 +27,7 @@ from otava.importer import (
     CsvImporter,
     DataImportError,
     HistoStatImporter,
+    JsonImporter,
     PostgresImporter,
 )
 from otava.test_config import (
@@ -37,6 +38,7 @@ from otava.test_config import (
     GraphiteMetric,
     GraphiteTestConfig,
     HistoStatTestConfig,
+    JsonTestConfig,
     PostgresMetric,
     PostgresTestConfig,
     TestConfigError,
@@ -557,3 +559,37 @@ def test_csv_branch_specified_filters_rows():
     series = importer.fetch_data(csv_test_config_with_branch(SAMPLE_MULTI_BRANCH_CSV), selector)
     assert len(series.time) == 2  # rows 6, 7 have 'feature-y'
     assert series.branch == "feature-y"
+
+
+def test_import_json_with_time_filter():
+    test = JsonTestConfig(name="test", file="otava/examples/json/data/sample.json", base_branch=None)
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.since_time = datetime(2024, 4, 2, 0, 0, 0, tzinfo=pytz.UTC)
+    selector.until_time = datetime(2024, 4, 4, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert len(series.time) == 2
+    assert series.time[0] == 1712016000
+    assert series.time[1] == 1712102400
+    assert series.data["throughput"] == [101.0, 99.0]
+
+
+def test_import_json_with_since_only():
+    test = JsonTestConfig(name="test", file="otava/examples/json/data/sample.json", base_branch=None)
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.since_time = datetime(2024, 4, 5, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert len(series.time) == 3
+    assert series.time[0] == 1712275200
+    assert series.data["throughput"] == [180.0, 185.0, 190.0]
+
+
+def test_import_json_without_time_filter():
+    test = JsonTestConfig(name="test", file="otava/examples/json/data/sample.json", base_branch=None)
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.since_time = datetime(2024, 1, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    selector.until_time = datetime(2024, 12, 31, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert len(series.time) == 7
