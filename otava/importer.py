@@ -427,6 +427,14 @@ class HistoStatImporter(Importer):
         def selected(metric_name):
             return metric_name in selector.metrics if selector.metrics is not None else True
 
+        since = selector.since_time.timestamp()
+        until = selector.until_time.timestamp()
+        if since > until:
+            raise DataImportError(
+                "Invalid time range: "
+                f"[{format_timestamp(int(since))}, {format_timestamp(int(until))}]"
+            )
+
         metrics = {}
         tag_count = 0
         for tag in self.__get_tags(test):
@@ -453,20 +461,24 @@ class HistoStatImporter(Importer):
 
             # Last iteration of row is the first non-comment row. Parse it now.
             tag_interval = 0
+            include_interval = False
             while row:
                 if tag_interval % tag_count == 0:
                     # Introduces a slight inaccuracy - each tag can report its interval start time
                     # with some millisecond difference. Choosing a single tag interval allows us
                     # to maintain the 'indexed by a single time variable' contract required by
                     # Series, but the time reported for almost all metrics will be _slightly_ off.
-                    time.append(self.__convert_floating_point_millisecond(row[1]) + start_time)
+                    timestamp = self.__convert_floating_point_millisecond(row[1]) + start_time
+                    include_interval = since <= timestamp < until
+                    if include_interval:
+                        time.append(timestamp)
                 tag_interval += 1
-                tag = self.__parse_tag(row[0])
-                for tag_metric, attrs in self.__TAG_METRICS.items():
-                    if selected(self.__metric_from_components(tag, tag_metric)):
-                        data[self.__metric_from_components(tag, tag_metric)].append(
-                            float(row[attrs["col"]])
-                        )
+                if include_interval:
+                    tag = self.__parse_tag(row[0])
+                    for tag_metric, attrs in self.__TAG_METRICS.items():
+                        metric_name = self.__metric_from_components(tag, tag_metric)
+                        if selected(metric_name):
+                            data[metric_name].append(float(row[attrs["col"]]))
                 try:
                     row = next(reader)
                 except StopIteration:

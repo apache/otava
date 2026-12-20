@@ -138,7 +138,7 @@ def test_import_csv_last_n_points():
 def test_import_histostat():
     test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
     importer = HistoStatImporter()
-    series = importer.fetch_data(test)
+    series = importer.fetch_data(test, selector=data_selector())
     assert len(series.time) == 3
     assert len(series.data["initialize.result-success.count"]) == 3
 
@@ -146,11 +146,38 @@ def test_import_histostat():
 def test_import_histostat_last_n_points():
     test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
     importer = HistoStatImporter()
-    selector = DataSelector()
+    selector = data_selector()
     selector.last_n_points = 2
     series = importer.fetch_data(test, selector=selector)
     assert len(series.time) == 2
     assert len(series.data["initialize.result-success.count"]) == 2
+
+
+@pytest.mark.parametrize(
+    "since,until,token_count,success_count",
+    [(30, 35, 4614, 47403), (27, 28, 2028, 6930)],
+)
+def test_import_histostat_time_range(since, until, token_count, success_count):
+    test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
+    selector = data_selector()
+    selector.since_time = datetime(2022, 4, 7, 17, 25, since, tzinfo=pytz.UTC)
+    selector.until_time = datetime(2022, 4, 7, 17, 25, until, tzinfo=pytz.UTC)
+    selector.last_n_points = 2
+
+    series = HistoStatImporter().fetch_data(test, selector)
+
+    assert series.time == [int(selector.since_time.timestamp())]
+    assert series.data["initialize.tokenfiller.count"] == [token_count]
+    assert series.data["initialize.result-success.count"] == [success_count]
+
+
+def test_import_histostat_invalid_time_range():
+    test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
+    selector = data_selector()
+    selector.since_time, selector.until_time = selector.until_time, selector.since_time
+    with pytest.raises(DataImportError) as exc_info:
+        HistoStatImporter().fetch_data(test, selector)
+    assert "Invalid time range" in exc_info.value.message
 
 
 class MockPostgres:
