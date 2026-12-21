@@ -293,7 +293,7 @@ class AnalyzedSeries:
             if m in new_data.keys():
                 self.__series.data[m] += new_data[m]
         for k, v in attributes.items():
-            self.__series.attributes[k].append(v)
+            self.__series.attributes[k].extend(v)
 
         result = {}
         weak_change_points = {}
