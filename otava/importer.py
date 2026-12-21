@@ -417,10 +417,6 @@ class HistoStatImporter(Importer):
     def __metric_from_components(tag, tag_metric):
         return f"{tag}.{tag_metric}"
 
-    @staticmethod
-    def __convert_floating_point_millisecond(fpm: str) -> int:  # to epoch seconds
-        return int(float(fpm) * 1000) // 1000
-
     def fetch_data(
         self, test: HistoStatTestConfig, selector: DataSelector = DataSelector()
     ) -> Series:
@@ -454,9 +450,9 @@ class HistoStatImporter(Importer):
                     break
                 if "StartTime" in row[0]:
                     parts = row[0].split(" ")
-                    start_time = self.__convert_floating_point_millisecond(parts[1])
+                    start_time = datetime.fromtimestamp(float(parts[1]), tz=timezone.utc)
 
-            if not start_time:
+            if start_time is None:
                 raise DataImportError("No Start Time specified in HistoStat CSV comment")
 
             # Last iteration of row is the first non-comment row. Parse it now.
@@ -468,10 +464,11 @@ class HistoStatImporter(Importer):
                     # with some millisecond difference. Choosing a single tag interval allows us
                     # to maintain the 'indexed by a single time variable' contract required by
                     # Series, but the time reported for almost all metrics will be _slightly_ off.
-                    timestamp = self.__convert_floating_point_millisecond(row[1]) + start_time
+                    interval_start = start_time + timedelta(seconds=float(row[1]))
+                    timestamp = interval_start.timestamp()
                     include_interval = since <= timestamp < until
                     if include_interval:
-                        time.append(timestamp)
+                        time.append(int(timestamp))
                 tag_interval += 1
                 if include_interval:
                     tag = self.__parse_tag(row[0])

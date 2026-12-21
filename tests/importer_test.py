@@ -171,6 +171,23 @@ def test_import_histostat_time_range(since, until, token_count, success_count):
     assert series.data["initialize.result-success.count"] == [success_count]
 
 
+@pytest.mark.parametrize(
+    "since_us,until_us,counts",
+    [(794000, 795000, [6930]), (0, 794000, [])],
+)
+def test_import_histostat_fractional_boundaries(since_us, until_us, counts):
+    test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
+    # StartTime ends in 25.178 and the first tag starts 2.616 seconds later.
+    second = datetime(2022, 4, 7, 17, 25, 27, tzinfo=pytz.UTC)
+    selector = data_selector()
+    selector.since_time = second.replace(microsecond=since_us)
+    selector.until_time = second.replace(microsecond=until_us)
+
+    series = HistoStatImporter().fetch_data(test, selector)
+
+    assert series.data["initialize.result-success.count"] == counts
+
+
 def test_import_histostat_invalid_time_range():
     test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
     selector = data_selector()
