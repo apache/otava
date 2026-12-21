@@ -662,7 +662,7 @@ class JsonImporter(Importer):
         objs = self.inputfile(test_conf)
         list_of_json_obj = []
         for o in objs:
-            if branch and o["attributes"]["branch"] != branch:
+            if branch and (o.get("attributes") or {}).get("branch") != branch:
                 continue
             ts = o["timestamp"]
             if since_time is not None and ts < since_time.timestamp():
@@ -681,7 +681,7 @@ class JsonImporter(Importer):
                 data[metric["name"]].append(metric["value"])
                 metrics[metric["name"]] = Metric(1, 1.0)
         for a in attr_names:
-            attributes[a] = [o["attributes"][a] for o in list_of_json_obj]
+            attributes[a] = [(o.get("attributes") or {}).get(a) for o in list_of_json_obj]
 
         # Leave last n points:
         time = time[-selector.last_n_points :]
@@ -715,7 +715,7 @@ class JsonImporter(Importer):
         attr_names = set()
         list_of_json_obj = self.inputfile(test_conf)
         for result in list_of_json_obj:
-            for a in result["attributes"].keys():
+            for a in result.get("attributes") or {}:
                 attr_names.add(a)
         return [m for m in attr_names]
 
