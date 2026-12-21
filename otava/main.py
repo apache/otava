@@ -392,6 +392,25 @@ def data_selector_from_args(args: argparse.Namespace) -> DataSelector:
     return data_selector
 
 
+def parse_magnitude(value: str):
+    metric = None
+    raw = value
+    if "=" in value:
+        metric, _, raw = value.partition("=")
+        metric = metric.strip()
+        if not metric:
+            raise argparse.ArgumentTypeError(
+                f"metric name is missing in magnitude {value!r}, expected METRIC=MAGNITUDE"
+            )
+    try:
+        magnitude = float(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid magnitude {value!r}") from None
+    if magnitude < 0:
+        raise argparse.ArgumentTypeError(f"magnitude must not be negative: {value!r}")
+    return metric, magnitude
+
+
 def setup_analysis_options_parser(parser: argparse.ArgumentParser):
     parser.add_argument(
         "-P",
@@ -408,11 +427,16 @@ def setup_analysis_options_parser(parser: argparse.ArgumentParser):
         "-M",
         "--magnitude",
         dest="magnitude",
-        type=float,
-        default=0.0,
+        type=parse_magnitude,
+        action="append",
+        default=None,
+        metavar="MAGNITUDE",
         help="minimum accepted magnitude of a change-point "
         "computed as abs(new_mean / old_mean - 1.0); use it "
-        "to filter out stupidly small changes like < 0.01",
+        "to filter out stupidly small changes like < 0.01; "
+        "may be given multiple times, and METRIC=MAGNITUDE sets "
+        "the threshold for a single metric while a plain value "
+        "sets the default for all metrics",
     )
     parser.add_argument(
         "--window",
@@ -442,7 +466,11 @@ def analysis_options_from_args(args: argparse.Namespace) -> AnalysisOptions:
     if args.pvalue is not None:
         conf.max_pvalue = args.pvalue
     if args.magnitude is not None:
-        conf.min_magnitude = args.magnitude
+        for metric, magnitude in args.magnitude:
+            if metric is None:
+                conf.min_magnitude = magnitude
+            else:
+                conf.min_magnitude_by_metric[metric] = magnitude
     if args.window is not None:
         conf.window_len = args.window
     if args.orig_edivisive is not None:

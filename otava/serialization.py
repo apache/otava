@@ -18,7 +18,7 @@
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 JsonScalar = str | int | float | bool | None
 
@@ -29,7 +29,11 @@ class AnalysisOptionsModel(BaseModel):
     window_len: int = 50
     max_pvalue: float = 0.001
     min_magnitude: float = 0.0
+    min_magnitude_by_metric: Dict[str, float] = Field(default_factory=dict)
     orig_edivisive: bool = False
+
+    def min_magnitude_for(self, metric: str) -> float:
+        return self.min_magnitude_by_metric.get(metric, self.min_magnitude)
 
 
 class MetricModel(BaseModel):
