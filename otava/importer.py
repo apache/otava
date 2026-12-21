@@ -664,6 +664,11 @@ class JsonImporter(Importer):
         for o in objs:
             if branch and o["attributes"]["branch"] != branch:
                 continue
+            ts = o["timestamp"]
+            if since_time is not None and ts < since_time.timestamp():
+                continue
+            if until_time is not None and ts >= until_time.timestamp():
+                continue
             list_of_json_obj.append(o)
 
         for result in list_of_json_obj:

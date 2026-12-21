@@ -121,5 +121,5 @@ tests:
 
 Analyze test results stored in JSON format:
 ```bash
-otava analyze my_benchmark --config otava/examples/json/config/otava.yaml
+otava analyze my_benchmark --config otava/examples/json/config/otava.yaml --since=2024-04-01T00:00:00Z
 ```
