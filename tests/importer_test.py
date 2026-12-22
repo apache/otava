@@ -637,3 +637,138 @@ def test_import_json_without_time_filter():
     selector.until_time = datetime(2024, 12, 31, 0, 0, 0, tzinfo=pytz.UTC)
     series = importer.fetch_data(test, selector=selector)
     assert len(series.time) == 7
+
+
+def test_import_json_without_attributes(tmp_path):
+    import json
+
+    sample = tmp_path / "no_attrs.json"
+    sample.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1711929600,
+                    "metrics": [{"name": "throughput", "value": 4821.0}],
+                }
+            ]
+        )
+    )
+    test = JsonTestConfig(name="test", file=str(sample), base_branch=None)
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.since_time = datetime(2024, 4, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert series.time == [1711929600]
+    assert series.data["throughput"] == [4821.0]
+    assert series.attributes == {}
+
+
+def test_import_json_with_null_attributes(tmp_path):
+    import json
+
+    sample = tmp_path / "null_attrs.json"
+    sample.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1711929600,
+                    "attributes": None,
+                    "metrics": [{"name": "throughput", "value": 4821.0}],
+                }
+            ]
+        )
+    )
+    test = JsonTestConfig(name="test", file=str(sample), base_branch=None)
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.since_time = datetime(2024, 4, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert series.time == [1711929600]
+    assert series.data["throughput"] == [4821.0]
+    assert series.attributes == {}
+
+
+def test_import_json_mixed_attributes_and_branch_filter(tmp_path):
+    import json
+
+    sample = tmp_path / "mixed_attrs.json"
+    sample.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1711929600,
+                    "attributes": {"branch": "main", "commit": "abc123"},
+                    "metrics": [{"name": "throughput", "value": 100.0}],
+                },
+                {
+                    "timestamp": 1712016000,
+                    "metrics": [{"name": "throughput", "value": 110.0}],
+                },
+                {
+                    "timestamp": 1712102400,
+                    "attributes": None,
+                    "metrics": [{"name": "throughput", "value": 120.0}],
+                },
+            ]
+        )
+    )
+    test = JsonTestConfig(name="test", file=str(sample), base_branch=None)
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.since_time = datetime(2024, 4, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert series.time == [1711929600, 1712016000, 1712102400]
+    assert series.data["throughput"] == [100.0, 110.0, 120.0]
+    assert series.attributes["branch"] == ["main", None, None]
+    assert series.attributes["commit"] == ["abc123", None, None]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"attributes": None},
+        {"attributes": {"commit": "abc123"}},
+        {"attributes": {"branch": None}},
+    ],
+    ids=["no-attributes", "null-attributes", "no-branch", "null-branch"],
+)
+@pytest.mark.parametrize("use_base_branch", [False, True])
+def test_import_json_branch_filter_requires_branch_attribute(tmp_path, extra, use_base_branch):
+    import json
+
+    def result(timestamp, value, **fields):
+        return {
+            "timestamp": timestamp,
+            "metrics": [{"name": "throughput", "value": value}],
+            **fields,
+        }
+
+    sample = tmp_path / "missing_branch.json"
+    sample.write_text(
+        json.dumps(
+            [
+                result(1711929600, 100.0, **extra),
+                result(1712016000, 110.0, attributes={"branch": "main"}),
+                result(1712102400, 120.0, attributes={"branch": "dev"}),
+            ]
+        )
+    )
+    test = JsonTestConfig(
+        name="my_benchmark", file=str(sample), base_branch="main" if use_base_branch else None
+    )
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.branch = None if use_base_branch else "main"
+    selector.since_time = datetime(2024, 4, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    with pytest.raises(DataImportError) as exc_info:
+        importer.fetch_data(test, selector=selector)
+    assert "my_benchmark" in exc_info.value.message
+    assert "'branch' attribute" in exc_info.value.message
+    assert "2024-04-01" in exc_info.value.message
+
+    # Results outside the selected time range don't need a branch
+    selector.since_time = datetime(2024, 4, 2, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert series.time == [1712016000]
+    assert series.data["throughput"] == [110.0]

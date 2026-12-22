@@ -110,8 +110,8 @@ tests:
 ## Limitations
 
 - The entire file is read into memory at once. Very large files may cause high memory usage.
-- There is no schema validation. Missing or malformed fields will cause a `KeyError` at runtime.
-- The `branch` filter requires the key `"branch"` to exist inside `attributes` on every entry — if it is absent on any entry that would otherwise be included, the importer will raise a `KeyError`.
+- There is no schema validation. Missing or malformed required fields will cause a `KeyError` at runtime.
+- The `branch` filter requires the key `"branch"` to exist inside `attributes` on every entry — if it is absent on any entry that would otherwise be included, the importer will raise a `DataImportError`.
 - Attribute values are expected to be strings. No type coercion is performed.
 - The file path is resolved at config load time; a missing file raises a `TestConfigError` immediately.
 
