@@ -678,11 +678,53 @@ def test_import_json_mixed_attributes_and_branch_filter(tmp_path):
     assert series.attributes["branch"] == ["main", None, None]
     assert series.attributes["commit"] == ["abc123", None, None]
 
-    # When branch filtering is enabled, rows without attributes are excluded safely
-    filtered = data_selector()
-    filtered.since_time = datetime(2024, 4, 1, 0, 0, 0, tzinfo=pytz.UTC)
-    filtered.branch = "main"
-    branch_series = importer.fetch_data(test, selector=filtered)
-    assert branch_series.time == [1711929600]
-    assert branch_series.data["throughput"] == [100.0]
-    assert branch_series.attributes["commit"] == ["abc123"]
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"attributes": None},
+        {"attributes": {"commit": "abc123"}},
+        {"attributes": {"branch": None}},
+    ],
+    ids=["no-attributes", "null-attributes", "no-branch", "null-branch"],
+)
+@pytest.mark.parametrize("use_base_branch", [False, True])
+def test_import_json_branch_filter_requires_branch_attribute(tmp_path, extra, use_base_branch):
+    import json
+
+    def result(timestamp, value, **fields):
+        return {
+            "timestamp": timestamp,
+            "metrics": [{"name": "throughput", "value": value}],
+            **fields,
+        }
+
+    sample = tmp_path / "missing_branch.json"
+    sample.write_text(
+        json.dumps(
+            [
+                result(1711929600, 100.0, **extra),
+                result(1712016000, 110.0, attributes={"branch": "main"}),
+                result(1712102400, 120.0, attributes={"branch": "dev"}),
+            ]
+        )
+    )
+    test = JsonTestConfig(
+        name="my_benchmark", file=str(sample), base_branch="main" if use_base_branch else None
+    )
+    importer = JsonImporter()
+    selector = data_selector()
+    selector.branch = None if use_base_branch else "main"
+    selector.since_time = datetime(2024, 4, 1, 0, 0, 0, tzinfo=pytz.UTC)
+    with pytest.raises(DataImportError) as exc_info:
+        importer.fetch_data(test, selector=selector)
+    assert "my_benchmark" in exc_info.value.message
+    assert "'branch' attribute" in exc_info.value.message
+    assert "2024-04-01" in exc_info.value.message
+
+    # Results outside the selected time range don't need a branch
+    selector.since_time = datetime(2024, 4, 2, 0, 0, 0, tzinfo=pytz.UTC)
+    series = importer.fetch_data(test, selector=selector)
+    assert series.time == [1712016000]
+    assert series.data["throughput"] == [110.0]

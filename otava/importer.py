@@ -662,13 +662,21 @@ class JsonImporter(Importer):
         objs = self.inputfile(test_conf)
         list_of_json_obj = []
         for o in objs:
-            if branch and (o.get("attributes") or {}).get("branch") != branch:
-                continue
             ts = o["timestamp"]
             if since_time is not None and ts < since_time.timestamp():
                 continue
             if until_time is not None and ts >= until_time.timestamp():
                 continue
+            if branch:
+                result_branch = (o.get("attributes") or {}).get("branch")
+                if result_branch is None:
+                    raise DataImportError(
+                        f"Test {test_conf.name}: cannot filter by branch '{branch}' because the "
+                        f"result at {format_timestamp(int(ts))} in {test_conf.file} does not have "
+                        f"a 'branch' attribute."
+                    )
+                if result_branch != branch:
+                    continue
             list_of_json_obj.append(o)
 
         for result in list_of_json_obj:
