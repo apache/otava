@@ -417,15 +417,19 @@ class HistoStatImporter(Importer):
     def __metric_from_components(tag, tag_metric):
         return f"{tag}.{tag_metric}"
 
-    @staticmethod
-    def __convert_floating_point_millisecond(fpm: str) -> int:  # to epoch seconds
-        return int(float(fpm) * 1000) // 1000
-
     def fetch_data(
         self, test: HistoStatTestConfig, selector: DataSelector = DataSelector()
     ) -> Series:
         def selected(metric_name):
             return metric_name in selector.metrics if selector.metrics is not None else True
+
+        since = selector.since_time.timestamp()
+        until = selector.until_time.timestamp()
+        if since > until:
+            raise DataImportError(
+                "Invalid time range: "
+                f"[{format_timestamp(int(since))}, {format_timestamp(int(until))}]"
+            )
 
         metrics = {}
         tag_count = 0
@@ -446,27 +450,32 @@ class HistoStatImporter(Importer):
                     break
                 if "StartTime" in row[0]:
                     parts = row[0].split(" ")
-                    start_time = self.__convert_floating_point_millisecond(parts[1])
+                    start_time = datetime.fromtimestamp(float(parts[1]), tz=timezone.utc)
 
-            if not start_time:
+            if start_time is None:
                 raise DataImportError("No Start Time specified in HistoStat CSV comment")
 
             # Last iteration of row is the first non-comment row. Parse it now.
             tag_interval = 0
+            include_interval = False
             while row:
                 if tag_interval % tag_count == 0:
                     # Introduces a slight inaccuracy - each tag can report its interval start time
                     # with some millisecond difference. Choosing a single tag interval allows us
                     # to maintain the 'indexed by a single time variable' contract required by
                     # Series, but the time reported for almost all metrics will be _slightly_ off.
-                    time.append(self.__convert_floating_point_millisecond(row[1]) + start_time)
+                    interval_start = start_time + timedelta(seconds=float(row[1]))
+                    timestamp = interval_start.timestamp()
+                    include_interval = since <= timestamp < until
+                    if include_interval:
+                        time.append(int(timestamp))
                 tag_interval += 1
-                tag = self.__parse_tag(row[0])
-                for tag_metric, attrs in self.__TAG_METRICS.items():
-                    if selected(self.__metric_from_components(tag, tag_metric)):
-                        data[self.__metric_from_components(tag, tag_metric)].append(
-                            float(row[attrs["col"]])
-                        )
+                if include_interval:
+                    tag = self.__parse_tag(row[0])
+                    for tag_metric, attrs in self.__TAG_METRICS.items():
+                        metric_name = self.__metric_from_components(tag, tag_metric)
+                        if selected(metric_name):
+                            data[metric_name].append(float(row[attrs["col"]]))
                 try:
                     row = next(reader)
                 except StopIteration:
