@@ -370,7 +370,7 @@ def create_postgres_test_config(test_name: str, test_info: Dict) -> PostgresTest
         metrics = []
         if isinstance(metrics_info, List):
             for name in metrics_info:
-                metrics.append(CsvMetric(name, 1, 1.0))
+                metrics.append(PostgresMetric(name, 1, 1.0, name))
         elif isinstance(metrics_info, Dict):
             for metric_name, metric_conf in metrics_info.items():
                 metrics.append(
@@ -400,7 +400,7 @@ def create_bigquery_test_config(test_name: str, test_info: Dict) -> BigQueryTest
         metrics = []
         if isinstance(metrics_info, List):
             for name in metrics_info:
-                metrics.append(CsvMetric(name, 1, 1.0))
+                metrics.append(PostgresMetric(name, 1, 1.0, name))
         elif isinstance(metrics_info, Dict):
             for metric_name, metric_conf in metrics_info.items():
                 metrics.append(

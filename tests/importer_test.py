@@ -42,6 +42,7 @@ from otava.test_config import (
     PostgresMetric,
     PostgresTestConfig,
     TestConfigError,
+    create_test_config,
 )
 
 SAMPLE_CSV = "tests/resources/sample.csv"
@@ -292,6 +293,27 @@ class MockBigQuery:
                 (datetime(2022, 7, 10, 9, 29, tzinfo=pytz.UTC), 5, 6, "cciiii"),
             ],
         )
+
+
+@pytest.mark.parametrize(
+    "test_type, importer",
+    [
+        ("postgres", PostgresImporter(MockPostgres())),
+        ("bigquery", BigQueryImporter(MockBigQuery())),
+    ],
+)
+def test_import_sql_with_list_of_metrics(test_type, importer):
+    test = create_test_config(
+        "test",
+        {
+            "type": test_type,
+            "query": "SELECT * FROM sample;",
+            "metrics": ["metric1", "metric2"],
+            "attributes": ["commit"],
+        },
+    )
+    series = importer.fetch_data(test, selector=data_selector())
+    assert series.data == {"metric1": [2, 5] * 5, "metric2": [3, 6] * 5}
 
 
 def test_import_bigquery():
