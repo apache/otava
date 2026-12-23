@@ -319,6 +319,55 @@ def test_import_sql_with_list_of_metrics(test_type, importer):
     assert series.data == {"metric1": [2, 5] * 5, "metric2": [3, 6] * 5}
 
 
+class MockSql:
+    """Returns the given rows, for both PostgreSQL and BigQuery"""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetch_data(self, query: str, params=None):
+        return ["time", "metric1", "commit"], self.rows
+
+
+SQL_IMPORTERS = [("postgres", PostgresImporter), ("bigquery", BigQueryImporter)]
+
+
+def sql_test_config(test_type):
+    return create_test_config(
+        "test",
+        {
+            "type": test_type,
+            "query": "SELECT * FROM sample;",
+            "metrics": ["metric1"],
+            "attributes": ["commit"],
+        },
+    )
+
+
+@pytest.mark.parametrize("test_type, importer_class", SQL_IMPORTERS)
+def test_import_sql_null_metric(test_type, importer_class):
+    rows = [
+        (datetime(2022, 7, 1, 15, 11, tzinfo=pytz.UTC), 2, "aaabbb"),
+        (datetime(2022, 7, 2, 16, 22, tzinfo=pytz.UTC), None, "cccddd"),
+    ]
+    with pytest.raises(DataImportError) as exc_info:
+        importer_class(MockSql(rows)).fetch_data(sql_test_config(test_type), data_selector())
+    assert "metric1 at 2022-07-02 16:22:00" in exc_info.value.message
+
+
+@pytest.mark.parametrize("test_type, importer_class", SQL_IMPORTERS)
+def test_import_sql_timestamp_without_time_zone(test_type, importer_class):
+    rows = [
+        (datetime(2022, 7, 1, 15, 11), 2, "aaabbb"),
+        (datetime(2022, 7, 2, 16, 22), 5, "cccddd"),
+    ]
+    selector = data_selector()
+    selector.since_time = datetime(2022, 7, 2, tzinfo=pytz.UTC)
+    series = importer_class(MockSql(rows)).fetch_data(sql_test_config(test_type), selector)
+    assert series.time == [datetime(2022, 7, 2, 16, 22, tzinfo=pytz.UTC).timestamp()]
+    assert series.data == {"metric1": [5]}
+
+
 def test_import_bigquery():
     test = BigQueryTestConfig(
         name="test",

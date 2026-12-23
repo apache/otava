@@ -70,6 +70,11 @@ def _select_metrics(test_conf: TestConfig, selected_metrics: Optional[List[str]]
     return {name: test_conf.metrics[name] for name in selected_metrics}
 
 
+def _with_time_zone(ts: datetime) -> datetime:
+    """Returns `ts` with UTC as the time zone if it doesn't have one"""
+    return ts if ts.tzinfo is not None else ts.replace(tzinfo=timezone.utc)
+
+
 class Importer:
     """
     An Importer is responsible for importing performance metric data + metadata
@@ -552,7 +557,7 @@ class PostgresImporter(Importer):
             attributes[columns[i]] = []
 
         for row in rows:
-            ts: datetime = row[time_index]
+            ts: datetime = _with_time_zone(row[time_index])
             if since_time is not None and ts < since_time:
                 continue
             if until_time is not None and ts >= until_time:
@@ -565,9 +570,11 @@ class PostgresImporter(Importer):
             for name, i in zip(metric_names, metric_indexes):
                 try:
                     data[name].append(float(row[i]))
-                except ValueError as err:
+                except (TypeError, ValueError) as err:
+                    # float(None) raises TypeError, so this includes NULL values
                     raise DataImportError(
-                        "Could not convert value in column " + columns[i] + ": " + err.args[0]
+                        f"Could not convert value in column {columns[i]} "
+                        f"at {format_timestamp(int(ts.timestamp()))}: {err}"
                     )
 
             # Attributes are just copied as-is, with no conversion:
@@ -783,7 +790,7 @@ class BigQueryImporter(Importer):
             attributes[columns[i]] = []
 
         for row in rows:
-            ts: datetime = row[time_index]
+            ts: datetime = _with_time_zone(row[time_index])
             if since_time is not None and ts < since_time:
                 continue
             if until_time is not None and ts >= until_time:
@@ -796,9 +803,11 @@ class BigQueryImporter(Importer):
             for name, i in zip(metric_names, metric_indexes):
                 try:
                     data[name].append(float(row[i]))
-                except ValueError as err:
+                except (TypeError, ValueError) as err:
+                    # float(None) raises TypeError, so this includes NULL values
                     raise DataImportError(
-                        "Could not convert value in column " + columns[i] + ": " + err.args[0]
+                        f"Could not convert value in column {columns[i]} "
+                        f"at {format_timestamp(int(ts.timestamp()))}: {err}"
                     )
 
             # Attributes are just copied as-is, with no conversion:
