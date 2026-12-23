@@ -67,6 +67,30 @@ def test_report(series, change_points):
     assert len(output.split("\n")) == len(series.time) + 2 + 3 * len(change_points)
 
 
+def test_report_keeps_numeric_looking_text_attributes():
+    versions = ["1.9", "1.10", "2.0"]
+    commits = ["1234567", "0012345", "1234e56"]
+    series = Series(
+        "test",
+        branch=None,
+        time=[0, 1, 2],
+        metrics={"metric": Metric(1, 1.0)},
+        data={"metric": [1.0, 2.25, 3.5]},
+        attributes={"version": versions, "commit": commits, "config_id": [1, 20, 300]},
+    )
+    output = Report(series, series.analyze().change_points_by_time).produce_report(
+        "test", ReportType.LOG
+    )
+    lines = output.split("\n")[2:]
+    rows = [line.split() for line in lines]
+    # The time takes the first three columns
+    assert [row[3] for row in rows] == versions
+    assert [row[4] for row in rows] == commits
+    assert [float(row[6]) for row in rows] == [1.0, 2.25, 3.5]
+    # Numbers are still aligned to the right
+    assert len({line.index(f" {n} ") + len(str(n)) for line, n in zip(lines, [1, 20, 300])}) == 1
+
+
 def test_json_report(report):
     output = report.produce_report("test_name_from_config", ReportType.JSON)
     obj = json.loads(output)
