@@ -848,3 +848,17 @@ def test_append_rejects_attribute_not_matching_time():
         analyzed._validate_append(time=[1], new_data={"m1": [100]}, attributes={"other": ["x"]})
         is not None
     )
+
+
+def test_append_rejects_omitted_attribute():
+    test = Series(
+        "append_omitted_attribute",
+        branch=None,
+        time=[0],
+        metrics={"m1": Metric()},
+        data={"m1": [100]},
+        attributes={"commit": ["aaa0"]},
+    )
+    analyzed = test.analyze()
+
+    assert analyzed._validate_append(time=[1], new_data={"m1": [100]}, attributes={}) is not None
