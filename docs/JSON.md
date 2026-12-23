@@ -104,6 +104,28 @@ tests:
 | `type` | yes | Must be `json` |
 | `file` | yes |  Path to the JSON file |
 | `base_branch` | no | If set, only runs from this branch are analyzed by default |
+| `metrics` | no | Metrics to analyze, as a list of names or a dictionary. By default, all metrics in the file are analyzed |
+
+By default, a higher value of a metric is considered better. For metrics where a lower value is
+better, such as latency, set `direction` to `-1`, so that Otava can tell a regression from an
+improvement:
+
+```yaml
+tests:
+  my_benchmark:
+    type: json
+    file: results.json
+    metrics:
+      throughput:
+        direction: 1
+      p99_latency_ms:
+        direction: -1
+```
+
+Each metric can also have a `scale` (default `1`), as in the other importers. It is stored with the
+metric and doesn't change the values shown in the report.
+
+When `metrics` is set, only the listed metrics are analyzed, and each of them must exist in the file.
 
 ---
 

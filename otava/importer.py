@@ -638,6 +638,16 @@ class JsonImporter(Importer):
         metrics = OrderedDict()
         attributes = OrderedDict()
 
+        if test_conf.metrics is not None:
+            available = self._metric_names_in_file(test_conf)
+            missing = [name for name in test_conf.metrics if name not in available]
+            if missing:
+                raise DataImportError(
+                    f"Test {test_conf.name}: metrics not found in {test_conf.file}: "
+                    f"{', '.join(map(str, missing))}. "
+                    f"Available metrics: {', '.join(sorted(map(str, available)))}"
+                )
+
         for name in self.fetch_all_metric_names(test_conf):
             # Ignore metrics if selector.metrics is not None and name is not in selector.metrics
             if selector.metrics is not None and name not in selector.metrics:
@@ -685,7 +695,11 @@ class JsonImporter(Importer):
                     continue
 
                 data[metric["name"]].append(metric["value"])
-                metrics[metric["name"]] = Metric(1, 1.0)
+                if test_conf.metrics is None:
+                    metrics[metric["name"]] = Metric(1, 1.0)
+                else:
+                    conf = test_conf.metrics[metric["name"]]
+                    metrics[metric["name"]] = Metric(conf.direction, conf.scale)
         for a in attr_names:
             attributes[a] = [(o.get("attributes") or {}).get(a) for o in list_of_json_obj]
 
@@ -710,12 +724,17 @@ class JsonImporter(Importer):
         )
 
     def fetch_all_metric_names(self, test_conf: JsonTestConfig) -> List[str]:
+        if test_conf.metrics is not None:
+            return list(test_conf.metrics)
+        return list(self._metric_names_in_file(test_conf))
+
+    def _metric_names_in_file(self, test_conf: JsonTestConfig) -> Set[str]:
         metric_names = set()
         list_of_json_obj = self.inputfile(test_conf)
         for result in list_of_json_obj:
             for metric in result["metrics"]:
                 metric_names.add(metric["name"])
-        return [m for m in metric_names]
+        return metric_names
 
     def fetch_all_attribute_names(self, test_conf: JsonTestConfig) -> List[str]:
         attr_names = set()
