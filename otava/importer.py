@@ -33,16 +33,12 @@ from otava.influxdb import InfluxDB
 from otava.postgres import Postgres
 from otava.series import Metric, Series
 from otava.test_config import (
-    BigQueryMetric,
     BigQueryTestConfig,
-    CsvMetric,
     CsvTestConfig,
     GraphiteTestConfig,
     HistoStatTestConfig,
-    InfluxDBMetric,
     InfluxDBTestConfig,
     JsonTestConfig,
-    PostgresMetric,
     PostgresTestConfig,
     TestConfig,
 )
@@ -59,6 +55,19 @@ from otava.util import (
 @dataclass
 class DataImportError(IOError):
     message: str
+
+
+def _select_metrics(test_conf: TestConfig, selected_metrics: Optional[List[str]]) -> Dict:
+    """Returns the metrics defined in the test, limited to `selected_metrics` if given"""
+    if selected_metrics is None:
+        return test_conf.metrics
+    unknown = [name for name in selected_metrics if name not in test_conf.metrics]
+    if unknown:
+        raise DataImportError(
+            f"Test {test_conf.name}: metrics not found: {', '.join(unknown)}. "
+            f"Available metrics: {', '.join(test_conf.metrics)}"
+        )
+    return {name: test_conf.metrics[name] for name in selected_metrics}
 
 
 class Importer:
@@ -215,16 +224,6 @@ class CsvImporter(Importer):
         if column not in headers:
             raise DataImportError("Column not found: " + column)
 
-    @staticmethod
-    def __selected_metrics(
-        defined_metrics: Dict[str, CsvMetric], selected_metrics: Optional[List[str]]
-    ) -> Dict[str, CsvMetric]:
-
-        if selected_metrics is not None:
-            return {name: defined_metrics[name] for name in selected_metrics}
-        else:
-            return defined_metrics
-
     BRANCH_COLUMN = "branch"
 
     def fetch_data(self, test_conf: TestConfig, selector: DataSelector = DataSelector()) -> Series:
@@ -252,7 +251,7 @@ class CsvImporter(Importer):
                 )
 
                 headers: List[str] = next(reader, None)
-                metrics = self.__selected_metrics(test_conf.metrics, selector.metrics)
+                metrics = _select_metrics(test_conf, selector.metrics)
 
                 # Check for branch column
                 has_branch_column = self.BRANCH_COLUMN in headers
@@ -504,16 +503,6 @@ class PostgresImporter(Importer):
     def __init__(self, postgres: Postgres):
         self.__postgres = postgres
 
-    @staticmethod
-    def __selected_metrics(
-        defined_metrics: Dict[str, PostgresMetric], selected_metrics: Optional[List[str]]
-    ) -> Dict[str, PostgresMetric]:
-
-        if selected_metrics is not None:
-            return {name: defined_metrics[name] for name in selected_metrics}
-        else:
-            return defined_metrics
-
     def fetch_data(self, test_conf: TestConfig, selector: DataSelector = DataSelector()) -> Series:
         if not isinstance(test_conf, PostgresTestConfig):
             raise ValueError("Expected PostgresTestConfig")
@@ -526,7 +515,7 @@ class PostgresImporter(Importer):
                 f"{format_timestamp(int(since_time.timestamp()))}, "
                 f"{format_timestamp(int(until_time.timestamp()))}]"
             )
-        metrics = self.__selected_metrics(test_conf.metrics, selector.metrics)
+        metrics = _select_metrics(test_conf, selector.metrics)
 
         # Handle %{BRANCH} placeholder using parameterized query to prevent SQL injection
         query = test_conf.query
@@ -743,16 +732,6 @@ class BigQueryImporter(Importer):
     def __init__(self, bigquery: BigQuery):
         self.__bigquery = bigquery
 
-    @staticmethod
-    def __selected_metrics(
-        defined_metrics: Dict[str, BigQueryMetric], selected_metrics: Optional[List[str]]
-    ) -> Dict[str, BigQueryMetric]:
-
-        if selected_metrics is not None:
-            return {name: defined_metrics[name] for name in selected_metrics}
-        else:
-            return defined_metrics
-
     def fetch_data(
         self, test_conf: BigQueryTestConfig, selector: DataSelector = DataSelector()
     ) -> Series:
@@ -767,7 +746,7 @@ class BigQueryImporter(Importer):
                 f"{format_timestamp(int(since_time.timestamp()))}, "
                 f"{format_timestamp(int(until_time.timestamp()))}]"
             )
-        metrics = self.__selected_metrics(test_conf.metrics, selector.metrics)
+        metrics = _select_metrics(test_conf, selector.metrics)
 
         # Handle %{BRANCH} placeholder using parameterized query to prevent SQL injection
         query = test_conf.query
@@ -857,14 +836,6 @@ class InfluxDBImporter(Importer):
     def __init__(self, influxdb: InfluxDB):
         self.__influxdb = influxdb
 
-    @staticmethod
-    def __selected_metrics(
-        defined_metrics: Dict[str, InfluxDBMetric], selected_metrics: Optional[List[str]]
-    ) -> Dict[str, InfluxDBMetric]:
-        if selected_metrics is not None:
-            return {name: defined_metrics[name] for name in selected_metrics}
-        return defined_metrics
-
     def fetch_data(self, test_conf: TestConfig, selector: DataSelector = DataSelector()) -> Series:
         if not isinstance(test_conf, InfluxDBTestConfig):
             raise ValueError("Expected InfluxDBTestConfig")
@@ -877,7 +848,7 @@ class InfluxDBImporter(Importer):
                 f"{format_timestamp(int(until_time.timestamp()))}]"
             )
 
-        metrics = self.__selected_metrics(test_conf.metrics, selector.metrics)
+        metrics = _select_metrics(test_conf, selector.metrics)
         query = test_conf.query
         if "%{BRANCH}" in query:
             if not selector.branch:

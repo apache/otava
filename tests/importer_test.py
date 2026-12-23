@@ -27,6 +27,7 @@ from otava.importer import (
     CsvImporter,
     DataImportError,
     HistoStatImporter,
+    InfluxDBImporter,
     JsonImporter,
     PostgresImporter,
 )
@@ -38,6 +39,8 @@ from otava.test_config import (
     GraphiteMetric,
     GraphiteTestConfig,
     HistoStatTestConfig,
+    InfluxDBMetric,
+    InfluxDBTestConfig,
     JsonTestConfig,
     PostgresMetric,
     PostgresTestConfig,
@@ -772,3 +775,50 @@ def test_import_json_branch_filter_requires_branch_attribute(tmp_path, extra, us
     series = importer.fetch_data(test, selector=selector)
     assert series.time == [1712016000]
     assert series.data["throughput"] == [110.0]
+
+
+@pytest.mark.parametrize(
+    "importer,test",
+    [
+        (CsvImporter(), csv_test_config(SAMPLE_CSV)),
+        (
+            PostgresImporter(MockPostgres()),
+            PostgresTestConfig(
+                name="test",
+                query="SELECT * FROM sample;",
+                time_column="time",
+                metrics=[PostgresMetric(m, 1, 1.0, m) for m in ("m1", "m2")],
+                attributes=[],
+            ),
+        ),
+        (
+            BigQueryImporter(MockBigQuery()),
+            BigQueryTestConfig(
+                name="test",
+                query="SELECT * FROM sample;",
+                time_column="time",
+                metrics=[BigQueryMetric(m, 1, 1.0, m) for m in ("m1", "m2")],
+                attributes=[],
+            ),
+        ),
+        (
+            InfluxDBImporter(None),
+            InfluxDBTestConfig(
+                name="test",
+                query="SELECT * FROM sample",
+                time_column="time",
+                metrics=[InfluxDBMetric(m, 1, 1.0, m) for m in ("m1", "m2")],
+                attributes=[],
+            ),
+        ),
+    ],
+    ids=["csv", "postgres", "bigquery", "influxdb"],
+)
+def test_import_unknown_metrics(importer, test):
+    selector = data_selector()
+    selector.metrics = ["m1", "typo", "other"]
+    with pytest.raises(DataImportError) as exc_info:
+        importer.fetch_data(test, selector=selector)
+    assert exc_info.value.message == (
+        "Test test: metrics not found: typo, other. Available metrics: m1, m2"
+    )
