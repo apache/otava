@@ -462,12 +462,20 @@ def create_influxdb_test_config(test_name: str, test_info: Dict) -> InfluxDBTest
 
 
 @dataclass
+class JsonMetric:
+    name: str
+    direction: int
+    scale: float
+
+
+@dataclass
 class JsonTestConfig(TestConfig):
     name: str
     file: str
     base_branch: str
+    # None means all metrics found in the file
+    metrics: Optional[Dict[str, JsonMetric]] = None
 
-    # TODO: This should return the list defined in the config file otava.yaml
     def fully_qualified_metric_names(self):
         from otava.importer import JsonImporter
 
@@ -483,4 +491,21 @@ def create_json_test_config(name: str, test_info: Dict) -> JsonTestConfig:
     if not os.path.exists(file):
         raise TestConfigError(f"Configuration file not found: {file}")
     base_branch = test_info.get("base_branch", None)
-    return JsonTestConfig(name, file, base_branch)
+
+    metrics_info = test_info.get("metrics")
+    if metrics_info is None:
+        metrics = None
+    elif isinstance(metrics_info, List):
+        metrics = {m: JsonMetric(m, 1, 1.0) for m in metrics_info}
+    elif isinstance(metrics_info, Dict):
+        metrics = {
+            metric_name: JsonMetric(
+                name=metric_name,
+                direction=int(metric_conf.get("direction", "1")),
+                scale=float(metric_conf.get("scale", "1")),
+            )
+            for metric_name, metric_conf in metrics_info.items()
+        }
+    else:
+        raise TestConfigError(f"Metrics of the test {name} must be a list or dictionary")
+    return JsonTestConfig(name, file, base_branch, metrics)

@@ -15,6 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import json
 from datetime import datetime
 
 import pytest
@@ -31,6 +32,7 @@ from otava.importer import (
     JsonImporter,
     PostgresImporter,
 )
+from otava.report import Report, ReportType
 from otava.test_config import (
     BigQueryMetric,
     BigQueryTestConfig,
@@ -844,3 +846,66 @@ def test_import_unknown_metrics(importer, test):
     assert exc_info.value.message == (
         "Test test: metrics not found: typo, other. Available metrics: m1, m2"
     )
+
+
+@pytest.fixture
+def json_metrics_file(tmp_path):
+    path = tmp_path / "results.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1767225600 + i * 86400,
+                    "metrics": [
+                        {"name": "throughput", "value": 100},
+                        {"name": "latency", "value": 10 if i < 10 else 20},
+                    ],
+                }
+                for i in range(20)
+            ]
+        )
+    )
+    return str(path)
+
+
+def json_test_config(file, metrics):
+    return create_test_config("test", {"type": "json", "file": file, "metrics": metrics})
+
+
+def test_import_json_metric_direction_and_scale(json_metrics_file):
+    test = json_test_config(json_metrics_file, {"latency": {"direction": -1, "scale": 0.001}})
+    importer = JsonImporter()
+
+    assert importer.fetch_all_metric_names(test) == ["latency"]
+    assert test.fully_qualified_metric_names() == ["test.latency"]
+    series = importer.fetch_data(test, data_selector())
+    assert list(series.data) == ["latency"]
+    assert series.metrics["latency"].direction == -1
+    assert series.metrics["latency"].scale == 0.001
+
+
+def test_json_metric_direction_is_used_to_report_regressions(json_metrics_file):
+    test = json_test_config(json_metrics_file, {"latency": {"direction": -1}})
+    series = JsonImporter().fetch_data(test, data_selector())
+    report = Report(series, series.analyze().change_points_by_time)
+    assert "latency" in report.produce_report("test", ReportType.REGRESSIONS_ONLY)
+
+
+def test_import_json_list_of_metrics(json_metrics_file):
+    test = json_test_config(json_metrics_file, ["latency"])
+    series = JsonImporter().fetch_data(test, data_selector())
+    assert list(series.data) == ["latency"]
+    assert series.metrics["latency"].direction == 1
+
+
+def test_import_json_metric_missing_from_file(json_metrics_file):
+    test = json_test_config(json_metrics_file, ["latency", "typo"])
+    with pytest.raises(DataImportError) as err:
+        JsonImporter().fetch_data(test, data_selector())
+    assert "typo" in err.value.message
+    assert "latency, throughput" in err.value.message
+
+
+def test_json_metrics_must_be_list_or_dictionary(json_metrics_file):
+    with pytest.raises(TestConfigError):
+        json_test_config(json_metrics_file, "latency")
