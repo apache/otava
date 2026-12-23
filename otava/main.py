@@ -456,6 +456,7 @@ def create_otava_cli_parser() -> argparse.ArgumentParser:
         description="Change Detection for Continuous Performance Engineering",
         parents=[config_parser],
         config_file_parser_class=config.NestedYAMLConfigFileParser,
+        config_file_open_func=config.open_config_file,
         allow_abbrev=False,  # required for correct parsing of nested values from config file
     )
 
