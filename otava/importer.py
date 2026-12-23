@@ -243,7 +243,7 @@ class CsvImporter(Importer):
             )
 
         try:
-            with open(file, newline="") as csv_file:
+            with open(file, newline="", encoding="utf-8") as csv_file:
                 reader = csv.reader(
                     csv_file,
                     delimiter=test_conf.csv_options.delimiter,
@@ -393,7 +393,7 @@ class HistoStatImporter(Importer):
 
     @contextmanager
     def __csv_reader(self, test: HistoStatTestConfig):
-        with open(Path(test.file), newline="") as csv_file:
+        with open(Path(test.file), newline="", encoding="utf-8") as csv_file:
             yield csv.reader(csv_file)
 
     @staticmethod
@@ -608,7 +608,8 @@ class JsonImporter(Importer):
     @staticmethod
     def _read_json_file(filename: str):
         try:
-            return json.load(open(filename))
+            with open(filename, encoding="utf-8") as json_file:
+                return json.load(json_file)
         except FileNotFoundError:
             raise DataImportError(f"Input file not found: {filename}")
 

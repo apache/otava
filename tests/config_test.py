@@ -15,6 +15,8 @@
 # specific language governing permissions and limitations
 # under the License.
 import os
+import subprocess
+import sys
 import tempfile
 from io import StringIO
 
@@ -528,3 +530,35 @@ def test_numeric_metric_names(tmp_path, monkeypatch, capsys, metrics):
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].split() == ["time", "123"]
     assert [line.split()[-1] for line in lines[2:4]] == ["10", "11"]
+
+
+@pytest.mark.parametrize("test_type", ["csv", "json"])
+def test_files_are_read_as_utf8_in_any_locale(tmp_path, test_type):
+    data_file = tmp_path / f"data.{test_type}"
+    if test_type == "csv":
+        content = "time,latência\n2026-01-01,10\n"
+    else:
+        content = '[{"timestamp": 1767225600, "metrics": [{"name": "latência", "value": 10}]}]'
+    data_file.write_text(content, encoding="utf-8")
+    config_file = tmp_path / "otava.yaml"
+    config_file.write_text(
+        f"tests:\n  sample:\n    type: {test_type}\n    file: '{data_file}'\n    metrics: [latência]\n",
+        encoding="utf-8",
+    )
+
+    # The locale is chosen when Python starts, so this needs a new process
+    env = {
+        **os.environ,
+        "LC_ALL": "C",
+        "PYTHONCOERCECLOCALE": "0",
+        "PYTHONUTF8": "0",
+        "PYTHONIOENCODING": "utf-8",
+    }
+    result = subprocess.run(
+        [sys.executable, "-m", "otava.main", "--config-file", str(config_file), "analyze", "sample"],
+        capture_output=True,
+        encoding="utf-8",
+        env=env,
+    )
+
+    assert "latência" in result.stdout, result.stderr

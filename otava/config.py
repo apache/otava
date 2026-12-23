@@ -94,7 +94,7 @@ def load_config_from_parser_args(args: configargparse.Namespace) -> Config:
     config_file = getattr(args, "config_file", None)
     if config_file is not None:
         yaml = YAML(typ="safe")
-        config = yaml.load(Path(config_file).read_text())
+        config = yaml.load(Path(config_file).read_text(encoding="utf-8"))
 
         tests = load_tests(config, csv_config)
         groups = load_test_groups(config, tests)
@@ -114,6 +114,10 @@ def load_config_from_parser_args(args: configargparse.Namespace) -> Config:
         tests=tests,
         test_groups=groups,
     )
+
+
+def open_config_file(path: str, mode: str = "r"):
+    return open(path, mode, encoding="utf-8")
 
 
 class NestedYAMLConfigFileParser(configargparse.ConfigFileParser):
@@ -216,6 +220,7 @@ def create_config_parser() -> configargparse.ArgumentParser:
     parser = configargparse.ArgumentParser(
         add_help=False,
         config_file_parser_class=NestedYAMLConfigFileParser,
+        config_file_open_func=open_config_file,
         default_config_files=[
             Path().home() / ".otava/conf.yaml",
             Path().home() / ".otava/otava.yaml",
