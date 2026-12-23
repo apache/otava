@@ -271,6 +271,9 @@ class AnalyzedSeries:
                 return ValueError(
                     "attribute {} must be a list with the same length as time.".format(k)
                 )
+        for k in self.__series.attributes:
+            if k not in attributes:
+                return ValueError("missing attribute: {}".format(k))
 
         max_time = max(self.__series.time)
         for t in time:
