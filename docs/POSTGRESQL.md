@@ -132,6 +132,8 @@ See [otava.yaml](../examples/postgresql/config/otava.yaml) for the example confi
 * Block `templates` defines shared pieces of configuration with YAML anchors: time column, a list of attributes, and metrics.
 * Block `tests` contains configuration for the individual tests, specifically a query that fetches analyzed columns sorted by commit timestamp. Each test merges the shared configuration with `<<: *common`.
 
+The time column can be a `TIMESTAMPTZ` or a `TIMESTAMP`. Values without a time zone are read as UTC. Metric columns can't be `NULL`: Otava reports an error for that test and continues with the next one.
+
 [schema.sql](../examples/postgresql/init-db/schema.sql) contains the schema used in this example.
 
 [docker-compose.yaml](../examples/postgresql/docker-compose.yaml) contains example config required to connect to PostgreSQL:
