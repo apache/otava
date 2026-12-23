@@ -264,6 +264,16 @@ class AnalyzedSeries:
             return ValueError("new_data argument doesn't contain any data")
         if not isinstance(attributes, dict):
             return ValueError("attributes must be a dict.")
+        for k, v in attributes.items():
+            if k not in self.__series.attributes:
+                return ValueError("unknown attribute: {}".format(k))
+            if not isinstance(v, list) or len(v) != len(time):
+                return ValueError(
+                    "attribute {} must be a list with the same length as time.".format(k)
+                )
+        for k in self.__series.attributes:
+            if k not in attributes:
+                return ValueError("missing attribute: {}".format(k))
 
         max_time = max(self.__series.time)
         for t in time:
