@@ -122,6 +122,9 @@ tests:
         direction: -1
 ```
 
+Each metric can also have a `scale` (default `1`), as in the other importers. It is stored with the
+metric and doesn't change the values shown in the report.
+
 When `metrics` is set, only the listed metrics are analyzed, and each of them must exist in the file.
 
 ---

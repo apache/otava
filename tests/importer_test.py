@@ -906,6 +906,25 @@ def test_import_json_metric_missing_from_file(json_metrics_file):
     assert "latency, throughput" in err.value.message
 
 
+def test_import_json_metric_missing_from_file_with_numeric_names(tmp_path):
+    path = tmp_path / "results.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1767225600,
+                    "metrics": [{"name": "latency", "value": 10}, {"name": 2, "value": 10}],
+                }
+            ]
+        )
+    )
+    test = json_test_config(str(path), ["latency", 1])
+    with pytest.raises(DataImportError) as err:
+        JsonImporter().fetch_data(test, data_selector())
+    assert "metrics not found" in err.value.message
+    assert "1. Available metrics: 2, latency" in err.value.message
+
+
 def test_json_metrics_must_be_list_or_dictionary(json_metrics_file):
     with pytest.raises(TestConfigError):
         json_test_config(json_metrics_file, "latency")

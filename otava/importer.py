@@ -644,7 +644,8 @@ class JsonImporter(Importer):
             if missing:
                 raise DataImportError(
                     f"Test {test_conf.name}: metrics not found in {test_conf.file}: "
-                    f"{', '.join(missing)}. Available metrics: {', '.join(sorted(available))}"
+                    f"{', '.join(map(str, missing))}. "
+                    f"Available metrics: {', '.join(sorted(map(str, available)))}"
                 )
 
         for name in self.fetch_all_metric_names(test_conf):
