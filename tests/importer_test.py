@@ -68,6 +68,35 @@ def data_selector():
     return selector
 
 
+NON_ASCII_FILES = [
+    ("csv", "time,latência\n2026-01-01,10\n"),
+    ("json", '[{"timestamp": 1767225600, "metrics": [{"name": "latência", "value": 10}]}]'),
+]
+
+
+def import_non_ascii_file(tmp_path, test_type, content, encoding):
+    file = tmp_path / f"data.{test_type}"
+    file.write_text(content, encoding=encoding)
+    test = create_test_config(
+        "test", {"type": test_type, "file": str(file), "metrics": ["latência"]}
+    )
+    importer = CsvImporter() if test_type == "csv" else JsonImporter()
+    return importer.fetch_data(test, data_selector())
+
+
+@pytest.mark.parametrize("test_type, content", NON_ASCII_FILES)
+def test_import_file_with_byte_order_mark(tmp_path, test_type, content):
+    series = import_non_ascii_file(tmp_path, test_type, content, "utf-8-sig")
+    assert series.data == {"latência": [10]}
+
+
+@pytest.mark.parametrize("test_type, content", NON_ASCII_FILES)
+def test_import_file_that_is_not_utf8(tmp_path, test_type, content):
+    with pytest.raises(DataImportError) as err:
+        import_non_ascii_file(tmp_path, test_type, content, "cp1252")
+    assert "not encoded as UTF-8" in err.value.message
+
+
 def test_import_csv():
     test = csv_test_config(SAMPLE_CSV)
     importer = CsvImporter()
