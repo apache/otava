@@ -512,3 +512,19 @@ def test_subcommand_environment_options_remain_available(cli_config_file, monkey
 
     # Then the selector uses BRANCH unless --branch was supplied.
     assert data_selector_from_args(parsed).branch == (override or "environment-branch")
+
+
+@pytest.mark.parametrize("metrics", ["[123]", "{123: {direction: -1}}"])
+def test_numeric_metric_names(tmp_path, monkeypatch, capsys, metrics):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data.csv").write_text("time,123\n2026-01-01,10\n2026-01-02,11\n")
+    config_file = tmp_path / "otava.yaml"
+    config_file.write_text(
+        f"tests:\n  sample:\n    type: csv\n    file: data.csv\n    metrics: {metrics}\n"
+    )
+
+    script_main(args=["--config-file", str(config_file), "analyze", "sample", "--metrics", "123"])
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split() == ["time", "123"]
+    assert [line.split()[-1] for line in lines[2:4]] == ["10", "11"]
