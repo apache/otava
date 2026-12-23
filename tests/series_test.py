@@ -266,6 +266,37 @@ def test_incremental_otava():
     ]
 
 
+@pytest.mark.parametrize(
+    ("new_time", "new_values", "new_commits"),
+    [
+        ([1], [101.0], ["aaa1"]),
+        ([1, 2], [101.0, 102.0], ["aaa1", "aaa2"]),
+    ],
+)
+def test_append_extends_attribute_values(new_time, new_values, new_commits):
+    series = Series(
+        test_name="my_benchmark",
+        branch="main",
+        time=[0],
+        metrics={"throughput": Metric()},
+        data={"throughput": [100.0]},
+        attributes={"commit": ["aaa0"]},
+    )
+    analyzed = series.analyze()
+
+    analyzed.append(
+        time=new_time,
+        new_data={"throughput": new_values},
+        attributes={"commit": new_commits},
+    )
+
+    expected_commits = ["aaa0"] + new_commits
+    assert analyzed.attribute_values("commit") == expected_commits
+    assert analyzed.attributes_at(len(expected_commits) - 1) == {"commit": new_commits[-1]}
+    for index, commit in enumerate(expected_commits):
+        assert series.find_by_attribute("commit", commit) == [index]
+
+
 def test_analyzed_series_json_round_trip():
     series_1 = [1.02, 0.95, 0.99, 1.00, 1.12, 0.90, 0.50, 0.51, 0.48, 0.48, 0.55]
     series_2 = [2.02, 2.03, 2.01, 2.04, 1.82, 1.85, 1.79, 1.81, 1.80, 1.76, 1.78]
