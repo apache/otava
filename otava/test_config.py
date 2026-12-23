@@ -244,6 +244,13 @@ def create_test_config(
     Other properties depend on the type.
     Currently supported test types are `fallout`, `graphite`, `csv`, `json`, and `psql`.
     """
+    # YAML reads a name such as 123 as a number
+    metrics = config.get("metrics")
+    if isinstance(metrics, Dict):
+        config = {**config, "metrics": {str(k): v for k, v in metrics.items()}}
+    elif isinstance(metrics, List):
+        config = {**config, "metrics": [str(m) for m in metrics]}
+
     test_type = config.get("type")
     if test_type == "csv":
         return create_csv_test_config(name, config, csv_config)
