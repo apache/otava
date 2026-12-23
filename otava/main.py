@@ -16,6 +16,7 @@
 # under the License.
 
 import logging
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
@@ -450,9 +451,29 @@ def analysis_options_from_args(args: argparse.Namespace) -> AnalysisOptions:
     return conf
 
 
+class OtavaArgumentParser(argparse.ArgumentParser):
+    """Root parser that reads the file given by --config-file after a subcommand, too.
+
+    Since version 1.10, ConfigArgParse looks for the config file only in the arguments
+    before the subcommand, so the option is repeated there.
+    """
+
+    def parse_known_args(self, args=None, *other_args, **kwargs):
+        args = sys.argv[1:] if args is None else list(args)
+        config_file_parser = argparse.ArgumentParser(
+            prog=self.prog, add_help=False, allow_abbrev=False
+        )
+        config_file_parser.add_argument("--config-file")
+        config_file_parser.error = self.error
+        config_file = config_file_parser.parse_known_args(args)[0].config_file
+        if config_file is not None:
+            args = ["--config-file", config_file] + args
+        return super().parse_known_args(args, *other_args, **kwargs)
+
+
 def create_otava_cli_parser() -> argparse.ArgumentParser:
     config_parser = config.create_config_parser()
-    parser = argparse.ArgumentParser(
+    parser = OtavaArgumentParser(
         description="Change Detection for Continuous Performance Engineering",
         parents=[config_parser],
         config_file_parser_class=config.NestedYAMLConfigFileParser,
@@ -461,7 +482,7 @@ def create_otava_cli_parser() -> argparse.ArgumentParser:
 
     subparser_parent = config.create_subparser_parent()
 
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", parser_class=argparse.ArgumentParser)
     list_tests_parser = subparsers.add_parser(
         "list-tests",
         help="list available tests",
