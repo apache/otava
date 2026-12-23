@@ -69,7 +69,13 @@ class Report:
                 ["time", *self.__series.attributes, *remove_common_prefix(metrics)]
             )
         )
-        return tabulate(table, headers=headers)
+        # Keep text attributes as they are: tabulate would print version "1.10" as 1.1
+        text_columns = [
+            i
+            for i, (name, values) in enumerate(table.items())
+            if name in self.__series.attributes and any(isinstance(v, str) for v in values)
+        ]
+        return tabulate(table, headers=headers, disable_numparse=text_columns)
 
     def __format_log_annotated(self, test_name: str) -> str:
         """Returns test log with change points marked as horizontal lines"""
