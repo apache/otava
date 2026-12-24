@@ -664,6 +664,80 @@ def test_import_json_without_time_filter():
     assert len(series.time) == 7
 
 
+@pytest.mark.parametrize(
+    "run_metrics, last_n_points, error",
+    [
+        ([[100.0], []], 2, "missing metric"),
+        ([[100.0, 110.0], [120.0]], 2, "duplicate metric"),
+        ([[100.0, 110.0], []], 2, "duplicate metric"),
+        ([[100.0], []], 1, "missing metric"),
+    ],
+    ids=["missing", "duplicate", "balanced-counts", "truncated"],
+)
+def test_import_json_rejects_misaligned_metrics(tmp_path, run_metrics, last_n_points, error):
+    import json
+
+    sample = tmp_path / "misaligned.json"
+    sample.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1711929600 + index * 86400,
+                    "metrics": [{"name": "throughput", "value": value} for value in values],
+                }
+                for index, values in enumerate(run_metrics)
+            ]
+        )
+    )
+    test = JsonTestConfig(name="my_benchmark", file=str(sample), base_branch=None)
+    selector = data_selector()
+    selector.last_n_points = last_n_points
+    with pytest.raises(DataImportError) as exc_info:
+        JsonImporter().fetch_data(test, selector=selector)
+    assert error in exc_info.value.message
+    assert "throughput" in exc_info.value.message
+    assert "my_benchmark" in exc_info.value.message
+    assert "2024-04-0" in exc_info.value.message
+
+
+def test_import_json_validates_only_selected_metrics_and_runs(tmp_path):
+    import json
+
+    sample = tmp_path / "selected.json"
+    sample.write_text(
+        json.dumps(
+            [
+                {
+                    "timestamp": 1711929600,
+                    "attributes": {"branch": "dev"},
+                    "metrics": [{"name": "latency", "value": 10.0}],
+                },
+                {
+                    "timestamp": 1712016000,
+                    "attributes": {"branch": "main"},
+                    "metrics": [{"name": "throughput", "value": 100.0}],
+                },
+                {
+                    "timestamp": 1712102400,
+                    "attributes": {"branch": "main"},
+                    "metrics": [
+                        {"name": "throughput", "value": 110.0},
+                        {"name": "latency", "value": 20.0},
+                        {"name": "latency", "value": 30.0},
+                    ],
+                },
+            ]
+        )
+    )
+    test = JsonTestConfig(name="test", file=str(sample), base_branch=None)
+    selector = data_selector()
+    selector.branch = "main"
+    selector.metrics = ["throughput"]
+    series = JsonImporter().fetch_data(test, selector=selector)
+    assert series.time == [1712016000, 1712102400]
+    assert series.data == {"throughput": [100.0, 110.0]}
+
+
 def test_import_json_without_attributes(tmp_path):
     import json
 

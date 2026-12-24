@@ -679,13 +679,30 @@ class JsonImporter(Importer):
 
         for result in list_of_json_obj:
             time.append(result["timestamp"])
+            seen: Set[str] = set()
             for metric in result["metrics"]:
                 # Skip metrics not in selector.metrics if selector.metrics is enabled
                 if metric["name"] not in data:
                     continue
 
-                data[metric["name"]].append(metric["value"])
-                metrics[metric["name"]] = Metric(1, 1.0)
+                name = metric["name"]
+                if name in seen:
+                    raise DataImportError(
+                        f"Test {test_conf.name}: duplicate metric '{name}' in {test_conf.file} "
+                        f"at {format_timestamp(int(result['timestamp']))}."
+                    )
+                seen.add(name)
+                data[name].append(metric["value"])
+                metrics[name] = Metric(1, 1.0)
+
+            # Validate before slicing: equal aggregate lengths can hide misaligned measurements.
+            missing = data.keys() - seen
+            if missing:
+                raise DataImportError(
+                    f"Test {test_conf.name}: missing metrics in {test_conf.file} "
+                    f"at {format_timestamp(int(result['timestamp']))}: "
+                    f"{', '.join(sorted(missing))}."
+                )
         for a in attr_names:
             attributes[a] = [(o.get("attributes") or {}).get(a) for o in list_of_json_obj]
 
