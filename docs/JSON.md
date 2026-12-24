@@ -76,7 +76,9 @@ The input file must be a JSON array. Each element represents a single benchmark 
 - Each object must have:
   - `name` (string) — unique identifier for the metric within this result
   - `value` (number) — the measured value
-- Metric names must be consistent across results for change-point analysis to be meaningful.
+- Each selected metric must occur exactly once in every run included by the time and
+  branch filters. Missing or duplicate selected metrics raise a `DataImportError` identifying
+  the affected run, before any `--last COUNT` truncation.
 
 > Note: A `unit` field (e.g., "ms") is not currently supported by JsonImporter.
 
