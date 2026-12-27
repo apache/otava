@@ -638,12 +638,6 @@ class JsonImporter(Importer):
         metrics = OrderedDict()
         attributes = OrderedDict()
 
-        for name in self.fetch_all_metric_names(test_conf):
-            # Ignore metrics if selector.metrics is not None and name is not in selector.metrics
-            if selector.metrics is not None and name not in selector.metrics:
-                continue
-            data[name] = []
-
         attr_names = self.fetch_all_attribute_names(test_conf)
         for name in attr_names:
             attributes[name] = []
@@ -677,15 +671,48 @@ class JsonImporter(Importer):
                     continue
             list_of_json_obj.append(o)
 
+        if selector.metrics is not None:
+            # Requested explicitly: every selected run must contain them.
+            metric_names = [
+                name for name in self.fetch_all_metric_names(test_conf) if name in selector.metrics
+            ]
+        else:
+            # Only expect metrics that occur in the selected runs, not ones that exist
+            # solely on another branch or outside the time range.
+            metric_names = [
+                metric["name"] for result in list_of_json_obj for metric in result["metrics"]
+            ]
+        for name in metric_names:
+            data[name] = []
+
         for result in list_of_json_obj:
             time.append(result["timestamp"])
+            seen: Set[str] = set()
             for metric in result["metrics"]:
                 # Skip metrics not in selector.metrics if selector.metrics is enabled
                 if metric["name"] not in data:
                     continue
 
-                data[metric["name"]].append(metric["value"])
-                metrics[metric["name"]] = Metric(1, 1.0)
+                name = metric["name"]
+                if name in seen:
+                    raise DataImportError(
+                        f"Test {test_conf.name}: duplicate metric '{name}' in {test_conf.file} "
+                        f"at {format_timestamp(int(result['timestamp']))}."
+                    )
+                seen.add(name)
+                data[name].append(metric["value"])
+                metrics[name] = Metric(1, 1.0)
+
+            # Validate before slicing: equal aggregate lengths can hide misaligned measurements.
+            missing = data.keys() - seen
+            if missing:
+                raise DataImportError(
+                    f"Test {test_conf.name}: missing metrics in {test_conf.file} "
+                    f"at {format_timestamp(int(result['timestamp']))}: "
+                    f"{', '.join(sorted(missing))}. "
+                    f"Use --metrics to select metrics present in every run, "
+                    f"or --since to start from a later run."
+                )
         for a in attr_names:
             attributes[a] = [(o.get("attributes") or {}).get(a) for o in list_of_json_obj]
 
