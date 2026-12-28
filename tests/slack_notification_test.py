@@ -19,17 +19,19 @@ import json
 from datetime import datetime
 from typing import Dict, List
 
+import pytest
 from dateutil import tz
 
 from otava.data_selector import DataSelector
 from otava.series import Metric, Series
-from otava.slack import NotificationError, SlackNotifier
+from otava.slack import NotificationError, SlackNotification, SlackNotifier
 
 NOTIFICATION_CHANNELS = ["a-channel", "b-channel"]
 
 
 class DispatchTrackingMockClient:
-    dispatches: Dict[str, List[List[object]]] = dict()
+    def __init__(self):
+        self.dispatches: Dict[str, List[List[object]]] = {}
 
     def chat_postMessage(self, channel: str = None, blocks: List[object] = None):
         if not channel or not blocks:
@@ -105,3 +107,85 @@ def test_blocks_dispatch():
         assert len(dispatches[channel]) == 1, "Unexpected number of Slack messages created"
         with open("tests/resources/expected-slack-blocks.json", "r") as f:
             assert dispatches[channel][0] == json.loads(f.read())
+
+
+@pytest.mark.parametrize("description", [None, "Data Selection\nbranch: main"])
+def test_insufficient_data_dispatch_with_since_single_test(description):
+    since_time = datetime(2026, 1, 1, tzinfo=tz.UTC)
+    dispatches = SlackNotification(
+        {"failing_test": None},
+        data_selection_description=description,
+        since=since_time,
+    ).create_dispatches()
+
+    assert len(dispatches) == 1
+    blocks = dispatches[0]
+    assert blocks[0]["type"] == "header"
+    assert "insufficient data" in blocks[0]["text"]["text"]
+    assert blocks[-1] == {
+        "type": "section",
+        "text": {"type": "plain_text", "text": "failing_test"},
+    }
+    expected_len = 3 if description else 2
+    assert len(blocks) == expected_len
+
+
+def test_insufficient_data_notifier_sends_single_test_when_since_is_set():
+    since_time = datetime(2026, 1, 1, tzinfo=tz.UTC)
+    selector = DataSelector()
+    selector.since_time = since_time
+    mock_client = DispatchTrackingMockClient()
+    notifier = SlackNotifier(client=mock_client)
+
+    notifier.notify(
+        test_analyzed_series={"failing_test": None},
+        selector=selector,
+        channels=["alerts"],
+        since=since_time,
+    )
+
+    assert list(mock_client.dispatches.keys()) == ["alerts"]
+    assert len(mock_client.dispatches["alerts"]) == 1
+    blocks = mock_client.dispatches["alerts"][0]
+    assert blocks[-1]["text"]["text"] == "failing_test"
+
+
+@pytest.mark.parametrize(
+    ("description", "test_count"),
+    [
+        (None, 50),  # 1 header + 49 tests in page 1, 1 trailing test in page 2
+        ("Data Selection\nbranch: main", 49),  # 2 header blocks + 48 tests in page 1, 1 in page 2
+    ],
+)
+def test_insufficient_data_dispatch_with_since_trailing_page_single_test(description, test_count):
+    since_time = datetime(2026, 1, 1, tzinfo=tz.UTC)
+    tests = {f"test_{i}": None for i in range(test_count)}
+    dispatches = SlackNotification(
+        tests,
+        data_selection_description=description,
+        since=since_time,
+    ).create_dispatches()
+
+    assert len(dispatches) == 2
+    assert len(dispatches[0]) == 50
+    header_len = 2 if description else 1
+    assert len(dispatches[1]) == header_len + 1
+    assert dispatches[1][-1]["text"]["text"] == f"test_{test_count - 1}"
+
+
+def test_no_dispatches_when_no_changes_and_no_insufficient_data():
+    series = Series(
+        "stable_test",
+        branch=None,
+        time=[0, 1, 2, 3, 4],
+        metrics={"m1": Metric()},
+        data={"m1": [1.0, 1.0, 1.0, 1.0, 1.0]},
+        attributes={},
+    )
+    dispatches = SlackNotification(
+        {"stable_test": series.analyze()},
+        data_selection_description="Data Selection\nbranch: main",
+        since=datetime(2026, 1, 1, tzinfo=tz.UTC),
+    ).create_dispatches()
+
+    assert dispatches == []

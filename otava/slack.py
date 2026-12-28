@@ -102,26 +102,19 @@ class SlackNotification:
             dispatch.append(self.__report_selection_block())
         return dispatch
 
-    def __minimum_dispatch_length(self):
-        min = 1  # header
-        if self.data_selection_description:
-            min += 1
-        if self.since:
-            min += 1
-        return min
-
     # A Slack message can only contain 50 blocks so
     # large summaries must be split across messages.
     def create_dispatches(self) -> List[List[object]]:
         dispatches = []
         cur = self.__init_insufficient_data_dispatch()
+        min_insufficient_data_len = len(cur)
         for test_name in self.tests_with_insufficient_data:
             if len(cur) == 50:
                 dispatches.append(cur)
                 cur = self.__init_insufficient_data_dispatch()
             cur.append(self.__plain_text_section_block(test_name))
 
-        if len(cur) > self.__minimum_dispatch_length():
+        if len(cur) > min_insufficient_data_len:
             dispatches.append(cur)
 
         dates_change_points = {}
@@ -136,6 +129,7 @@ class SlackNotification:
                 dates_change_points[date_str][test_name] = group
 
         cur = self.__init_report_dispatch()
+        min_report_len = len(cur)
         for date in sorted(dates_change_points):
             add = [
                 self.__block("divider"),
@@ -148,7 +142,7 @@ class SlackNotification:
 
             cur = cur + add
 
-        if len(cur) > self.__minimum_dispatch_length():
+        if len(cur) > min_report_len:
             dispatches.append(cur)
 
         return dispatches
