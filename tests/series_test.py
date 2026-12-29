@@ -800,3 +800,127 @@ def test_from_json_does_not_recompute(monkeypatch):
     assert restored.change_points_timestamp == analyzed.change_points_timestamp
     assert [c.index for c in restored.change_points.get_change_points_for_metric("m1")] == [10]
     assert len(restored.change_points_by_time) == len(analyzed.change_points_by_time)
+
+
+def test_append_extends_attribute_lists():
+    test = Series(
+        "append_attributes",
+        branch=None,
+        time=[0],
+        metrics={"m1": Metric()},
+        data={"m1": [100]},
+        attributes={"commit": ["aaa0"]},
+    )
+    analyzed = test.analyze()
+
+    analyzed.append(
+        time=[1, 2],
+        new_data={"m1": [100, 101]},
+        attributes={"commit": ["aaa1", "aaa2"]},
+    )
+
+    assert analyzed.attribute_values("commit") == ["aaa0", "aaa1", "aaa2"]
+    assert analyzed.attributes_at(2) == {"commit": "aaa2"}
+
+
+def test_append_rejects_attribute_not_matching_time():
+    test = Series(
+        "append_bad_attributes",
+        branch=None,
+        time=[0],
+        metrics={"m1": Metric()},
+        data={"m1": [100]},
+        attributes={"commit": ["aaa0"]},
+    )
+    analyzed = test.analyze()
+
+    assert (
+        analyzed._validate_append(time=[1], new_data={"m1": [100]}, attributes={"commit": "aaa1"})
+        is not None
+    )
+    assert (
+        analyzed._validate_append(
+            time=[1, 2], new_data={"m1": [100, 101]}, attributes={"commit": ["aaa1"]}
+        )
+        is not None
+    )
+    assert (
+        analyzed._validate_append(time=[1], new_data={"m1": [100]}, attributes={"other": ["x"]})
+        is not None
+    )
+
+
+def test_append_rejects_omitted_attribute():
+    test = Series(
+        "append_omitted_attribute",
+        branch=None,
+        time=[0],
+        metrics={"m1": Metric()},
+        data={"m1": [100]},
+        attributes={"commit": ["aaa0"]},
+    )
+    analyzed = test.analyze()
+
+    assert analyzed._validate_append(time=[1], new_data={"m1": [100]}, attributes={}) is not None
+
+
+def test_append_rejects_metric_not_matching_time():
+    test = Series(
+        "append_bad_metrics",
+        branch=None,
+        time=[0],
+        metrics={"m1": Metric(), "m2": Metric()},
+        data={"m1": [100], "m2": [100]},
+        attributes={"commit": ["aaa0"]},
+    )
+    analyzed = test.analyze()
+
+    assert (
+        analyzed._validate_append(
+            time=[1, 2],
+            new_data={"m1": [100], "m2": [100, 101]},
+            attributes={"commit": ["aaa1", "aaa2"]},
+        )
+        is not None
+    )
+    assert (
+        analyzed._validate_append(
+            time=[1],
+            new_data={"m1": 100, "m2": [100]},
+            attributes={"commit": ["aaa1"]},
+        )
+        is not None
+    )
+    assert (
+        analyzed._validate_append(
+            time=[1], new_data={"m3": [100]}, attributes={"commit": ["aaa1"]}
+        )
+        is not None
+    )
+    assert (
+        analyzed._validate_append(
+            time=[1, 2],
+            new_data={"m1": [100, 101], "m2": [100, 101]},
+            attributes={"commit": ["aaa1", "aaa2"]},
+        )
+        is None
+    )
+
+    analyzed.append(
+        time=[1], new_data={"m1": [100]}, attributes={"commit": ["aaa1"]}
+    )
+    # m2 lags behind time, so one value cannot fill the gap for two new points
+    assert (
+        analyzed._validate_append(
+            time=[2, 3], new_data={"m1": [100], "m2": [100]}, attributes={"commit": ["aaa2", "aaa3"]}
+        )
+        is not None
+    )
+    assert (
+        analyzed._validate_append(
+            time=[2],
+            new_data={"m1": [100], "m2": [100, 101]},
+            attributes={"commit": ["aaa2"]},
+        )
+        is None
+    )

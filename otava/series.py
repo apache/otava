@@ -262,8 +262,28 @@ class AnalyzedSeries:
             return ValueError("new_data argument must be a dict with metrics as key.")
         if len(new_data.keys()) == 0 or len([v for v in [vv for vv in new_data.values()]]) == 0:
             return ValueError("new_data argument doesn't contain any data")
+        new_total_len = len(self.__series.time) + len(time)
+        for k, v in new_data.items():
+            if k not in self.__series.data:
+                return ValueError("unknown metric: {}".format(k))
+            if not isinstance(v, list) or len(self.__series.data[k]) + len(v) != new_total_len:
+                return ValueError(
+                    "metric {} must be a list that brings its values to the same length as time.".format(
+                        k
+                    )
+                )
         if not isinstance(attributes, dict):
             return ValueError("attributes must be a dict.")
+        for k, v in attributes.items():
+            if k not in self.__series.attributes:
+                return ValueError("unknown attribute: {}".format(k))
+            if not isinstance(v, list) or len(v) != len(time):
+                return ValueError(
+                    "attribute {} must be a list with the same length as time.".format(k)
+                )
+        for k in self.__series.attributes:
+            if k not in attributes:
+                return ValueError("missing attribute: {}".format(k))
 
         max_time = max(self.__series.time)
         for t in time:
