@@ -166,3 +166,151 @@ def test_simplereport_regression_only():
     assert "Regressions" in out
     assert "-11.0" in out
     assert "-49.4" in out
+
+
+def _column_spans(underline: str):
+    spans = []
+    index = 0
+    while index < len(underline):
+        while index < len(underline) and underline[index] == " ":
+            index += 1
+        start = index
+        while index < len(underline) and underline[index] != " ":
+            index += 1
+        if start < index:
+            spans.append((start, index))
+    return spans
+
+
+def test_report_preserves_headers_when_stripped_metric_collides_with_time_or_attribute():
+    series = Series(
+        "test",
+        branch=None,
+        time=list(range(10)),
+        metrics={
+            "bench.time": Metric(-1, 1.0),
+            "bench.commit": Metric(-1, 1.0),
+            "bench.ops": Metric(1, 1.0),
+        },
+        data={
+            "bench.time": [1.0] * 5 + [2.0] * 5,
+            "bench.commit": [10.0] * 5 + [20.0] * 5,
+            "bench.ops": [100.0] * 5 + [50.0] * 5,
+        },
+        attributes={"commit": [f"c{i}" for i in range(10)]},
+    )
+
+    output = Report(series, series.analyze().change_points_by_time).produce_report(
+        "test", ReportType.LOG
+    )
+    lines = output.split("\n")
+    spans = _column_spans(lines[1])
+
+    assert [lines[0][start:end].strip() for start, end in spans] == [
+        "time",
+        "commit",
+        "time",
+        "commit",
+        "ops",
+    ]
+    assert [lines[2][start:end].strip() for start, end in spans] == [
+        "1970-01-01 00:00:00 +0000",
+        "c0",
+        "1",
+        "10",
+        "100",
+    ]
+    marker_line = lines[7]
+    assert [bool(marker_line[start:end].strip()) for start, end in spans] == [
+        False,
+        False,
+        True,
+        True,
+        True,
+    ]
+
+
+def test_report_preserves_time_and_attribute_columns_on_exact_name_collision():
+    series = Series(
+        "test",
+        branch=None,
+        time=list(range(10)),
+        metrics={"time": Metric(-1, 1.0), "commit": Metric(-1, 1.0)},
+        data={
+            "time": [1.0] * 5 + [2.0] * 5,
+            "commit": [10.0] * 5 + [20.0] * 5,
+        },
+        attributes={
+            "commit": [f"000{i}" for i in range(10)],
+            "time": [f"1.{i}0" for i in range(10)],
+        },
+    )
+
+    output = Report(series, series.analyze().change_points_by_time).produce_report(
+        "test", ReportType.LOG
+    )
+    lines = output.split("\n")
+    spans = _column_spans(lines[1])
+
+    assert [lines[0][start:end].strip() for start, end in spans] == [
+        "time",
+        "commit",
+        "time",
+        "time",
+        "commit",
+    ]
+    assert [lines[2][start:end].strip() for start, end in spans] == [
+        "1970-01-01 00:00:00 +0000",
+        "0000",
+        "1.00",
+        "1",
+        "10",
+    ]
+    marker_line = lines[7]
+    assert [bool(marker_line[start:end].strip()) for start, end in spans] == [
+        False,
+        False,
+        False,
+        True,
+        True,
+    ]
+
+
+def test_report_single_dotted_time_metric_keeps_both_headers():
+    series = Series(
+        "test",
+        branch=None,
+        time=list(range(10)),
+        metrics={"query.time": Metric(-1, 1.0)},
+        data={"query.time": [1.0] * 5 + [2.0] * 5},
+        attributes={},
+    )
+
+    output = Report(series, series.analyze().change_points_by_time).produce_report(
+        "test", ReportType.LOG
+    )
+    lines = output.split("\n")
+    spans = _column_spans(lines[1])
+
+    assert [lines[0][start:end].strip() for start, end in spans] == ["time", "time"]
+    marker_line = lines[7]
+    assert [bool(marker_line[start:end].strip()) for start, end in spans] == [False, True]
+
+
+def test_report_empty_series_preserves_colliding_headers():
+    series = Series(
+        "test",
+        branch=None,
+        time=[],
+        metrics={"time": Metric(-1, 1.0)},
+        data={"time": []},
+        attributes={"commit": []},
+    )
+
+    output = Report(series, series.analyze().change_points_by_time).produce_report(
+        "test", ReportType.LOG
+    )
+    lines = output.split("\n")
+    spans = _column_spans(lines[1])
+
+    assert [lines[0][start:end].strip() for start, end in spans] == ["time", "commit", "time"]

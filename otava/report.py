@@ -15,7 +15,6 @@
 # specific language governing permissions and limitations
 # under the License.
 
-from collections import OrderedDict
 from enum import Enum, unique
 from typing import List
 
@@ -62,20 +61,21 @@ class Report:
 
     def __format_log(self) -> str:
         time_column = [format_timestamp(ts) for ts in self.__series.time]
-        table = {"time": time_column, **self.__series.attributes, **self.__series.data}
         metrics = list(self.__series.data.keys())
-        headers = list(
-            OrderedDict.fromkeys(
-                ["time", *self.__series.attributes, *remove_common_prefix(metrics)]
-            )
-        )
+        headers = ["time", *self.__series.attributes, *remove_common_prefix(metrics)]
+        columns = [
+            time_column,
+            *self.__series.attributes.values(),
+            *self.__series.data.values(),
+        ]
         # Keep text attributes as they are: tabulate would print version "1.10" as 1.1
         text_columns = [
             i
-            for i, (name, values) in enumerate(table.items())
-            if name in self.__series.attributes and any(isinstance(v, str) for v in values)
+            for i, values in enumerate(self.__series.attributes.values(), start=1)
+            if any(isinstance(v, str) for v in values)
         ]
-        return tabulate(table, headers=headers, disable_numparse=text_columns)
+        rows = list(zip(*columns))
+        return tabulate(rows, headers=headers, disable_numparse=text_columns)
 
     def __format_log_annotated(self, test_name: str) -> str:
         """Returns test log with change points marked as horizontal lines"""
@@ -83,17 +83,15 @@ class Report:
         col_widths = self.__column_widths(lines)
         indexes = [list(cpg.changes.values())[0].index for cpg in self.__change_points]
         separators = []
-        columns = list(
-            OrderedDict.fromkeys(["time", *self.__series.attributes, *self.__series.data])
-        )
+        columns = [None, *(None for _ in self.__series.attributes), *self.__series.data]
         for cpg in self.__change_points:
             separator = ""
             info = ""
-            for col_index, col_name in enumerate(columns):
+            for col_index, metric_name in enumerate(columns):
                 col_width = col_widths[col_index]
-                change = [c for m, c in cpg.changes.items() if m == col_name]
-                if change:
-                    change = ChangePointSerializer(change[0])
+                change = cpg.changes.get(metric_name) if metric_name is not None else None
+                if change is not None:
+                    change = ChangePointSerializer(change)
                     change_percent = change.forward_change_percent()
                     separator += "·" * col_width + "  "
                     info += f"{change_percent:+.1f}%".rjust(col_width) + "  "
