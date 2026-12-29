@@ -213,10 +213,10 @@ class Otava:
             logging.info(f"Fetching Grafana annotations for test {test.name}...")
         else:
             logging.info("Fetching Grafana annotations...")
-        tags_to_query = {"otava", "change-point"}
+        tags_to_query = ["otava", "change-point"]
         if test:
-            tags_to_query.add(f"test: {test.name}")
-        annotations = grafana.fetch_annotations(None, None, list(tags_to_query))
+            tags_to_query.append(f"test:{test.name}")
+        annotations = grafana.fetch_annotations(None, None, tags_to_query)
         if not annotations:
             logging.info("No annotations found.")
             return
