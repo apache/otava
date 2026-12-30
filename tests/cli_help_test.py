@@ -237,7 +237,9 @@ options:
         result.stdout
         == usage_and_options + """
                         minimum accepted magnitude of a change-point computed as abs(new_mean /
-                        old_mean - 1.0); use it to filter out stupidly small changes like < 0.01
+                        old_mean - 1.0); use it to filter out stupidly small changes like < 0.01;
+                        may be given multiple times, and METRIC=MAGNITUDE sets the threshold for a
+                        single metric while a plain value sets the default for all metrics
   --window WINDOW       the number of data points analyzed at once; the window size affects the
                         discriminative power of the change point detection algorithm; large
                         windows are less susceptible to noise; however, a very large window may

@@ -62,8 +62,16 @@ def test_analysis_options_is_pydantic_model():
         "window_len": 25,
         "max_pvalue": 0.05,
         "min_magnitude": 1.0,
+        "min_magnitude_by_metric": {},
         "orig_edivisive": True,
     }
+
+
+def test_analysis_options_min_magnitude_for_metric():
+    options = AnalysisOptions(min_magnitude=0.1, min_magnitude_by_metric={"p99": 0.2})
+
+    assert options.min_magnitude_for("p50") == 0.1
+    assert options.min_magnitude_for("p99") == 0.2
 
 
 def test_analysis_options_rejects_unknown_fields():
@@ -150,6 +158,36 @@ def test_change_point_min_magnitude():
             assert ChangePointSerializer(change).magnitude() >= options.min_magnitude, (
                 f"All change points must have magnitude greater than {options.min_magnitude}"
             )
+
+
+def test_change_point_min_magnitude_per_metric():
+    series_1 = [1.02, 0.95, 0.99, 1.00, 1.12, 0.90, 0.50, 0.51, 0.48, 0.48, 0.55]
+    series_2 = [2.02, 2.03, 2.01, 2.04, 1.82, 1.85, 1.79, 1.81, 1.80, 1.76, 1.78]
+    time = list(range(len(series_1)))
+    test = Series(
+        "test",
+        branch=None,
+        time=time,
+        metrics={"series1": Metric(1, 1.0), "series2": Metric(1, 1.0)},
+        data={"series1": series_1, "series2": series_2},
+        attributes={},
+    )
+
+    options = AnalysisOptions(
+        min_magnitude=0.2,
+        min_magnitude_by_metric={"series2": 0.05},
+    )
+    cps = test.analyze(options).change_points_by_time
+    detected = {metric for cp in cps for metric in cp.changes}
+    assert detected == {"series1", "series2"}
+
+    options = AnalysisOptions(
+        min_magnitude=0.05,
+        min_magnitude_by_metric={"series1": 0.99},
+    )
+    cps = test.analyze(options).change_points_by_time
+    detected = {metric for cp in cps for metric in cp.changes}
+    assert detected == {"series2"}
 
 
 # Divide by zero is only a RuntimeWarning, but for testing we want to make sure it's a failure
