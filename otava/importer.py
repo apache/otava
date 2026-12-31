@@ -340,6 +340,18 @@ class CsvImporter(Importer):
                 # Convert metrics to series.Metrics
                 metrics = {m.name: Metric(m.direction, m.scale) for m in metrics.values()}
 
+                # Rows are not guaranteed to be in chronological order (e.g. a
+                # newest-first export). Sort by time, keeping every column
+                # aligned, so the analysis sees the series in time order and
+                # --last below keeps the most recent points rather than the
+                # last rows of the file. The sort is stable, so rows sharing
+                # a timestamp keep their file order.
+                order = sorted(range(len(time)), key=lambda i: time[i])
+                if order != list(range(len(time))):
+                    time = [time[i] for i in order]
+                    data = {k: [v[i] for i in order] for k, v in data.items()}
+                    attributes = {k: [v[i] for i in order] for k, v in attributes.items()}
+
                 # Leave last n points:
                 time = time[-selector.last_n_points :]
                 tmp = data
