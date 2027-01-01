@@ -236,14 +236,24 @@ class AnalyzedSeries:
 
         It follows that there are no change points between A and B.
         """
+        if metric not in self.__series.data:
+            raise KeyError(metric)
+
+        # change_points only has the metrics with at least one change point
+        change_points = (
+            self.change_points.get_change_points_for_metric(metric)
+            if metric in self.change_points
+            else []
+        )
+
         begin = 0
-        for cp in self.change_points.get_change_points_for_metric(metric):
+        for cp in change_points:
             if cp.index > index:
                 break
             begin = cp.index
 
         end = len(self.time())
-        for cp in reversed(self.change_points.get_change_points_for_metric(metric)):
+        for cp in reversed(change_points):
             if cp.index <= index:
                 break
             end = cp.index
