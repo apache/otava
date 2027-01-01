@@ -232,6 +232,23 @@ class ChangePointSerializer(ChangePoint):
     def backward_change_percent(self) -> float:
         return self.stats.backward_rel_change() * 100.0
 
+    def signed_change_percent(self) -> Optional[float]:
+        """
+        Forward change in percent, positive if the mean went up and negative if it went down.
+        None if the mean before the change is 0, because the percentage is undefined then.
+        """
+        if self.stats.mean_1 == 0:
+            return None
+        change_percent = self.forward_change_percent()
+        return -change_percent if self.stats.mean_1 < 0 else change_percent
+
+    def is_regression(self, direction: int) -> bool:
+        """
+        Whether the mean moved against the direction of the metric
+        (1: higher is better, -1: lower is better).
+        """
+        return direction * (self.stats.mean_2 - self.stats.mean_1) < 0
+
     def magnitude(self):
         return self.stats.change_magnitude()
 

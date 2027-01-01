@@ -166,3 +166,47 @@ def test_simplereport_regression_only():
     assert "Regressions" in out
     assert "-11.0" in out
     assert "-49.4" in out
+
+
+@pytest.mark.parametrize(
+    "before, after, direction, expected_percent",
+    [
+        # The mean before the change is zero
+        (0, 5, -1, "n/a"),
+        (0, 5, 1, None),
+        (0, -5, 1, "n/a"),
+        (0, -5, -1, None),
+        # The mean before the change is negative
+        (-10, -20, 1, "-100.0%"),
+        (-10, -20, -1, None),
+        (-10, -5, 1, None),
+        (-10, -5, -1, " +50.0%"),
+        (-10, 5, -1, "+150.0%"),
+        # The mean before the change is positive
+        (10, 5, 1, " -50.0%"),
+        (10, 20, 1, None),
+        (10, 0, 1, "-100.0%"),
+        # A metric without a direction never regresses
+        (0, 5, 0, None),
+        (-10, -20, 0, None),
+        (10, 5, 0, None),
+    ],
+)
+def test_regressions_only_zero_and_negative_means(before, after, direction, expected_percent):
+    series = Series(
+        "test",
+        branch=None,
+        time=list(range(40)),
+        metrics={"metric": Metric(direction, 1.0)},
+        data={"metric": [before] * 20 + [after] * 20},
+        attributes={},
+    )
+    change_points = series.analyze().change_points_by_time
+    assert len(change_points) == 1
+
+    output = Report(series, change_points).produce_report("test", ReportType.REGRESSIONS_ONLY)
+    if expected_percent is None:
+        assert output == "No regressions found in test."
+    else:
+        assert output.startswith("Regressions in test:")
+        assert output.endswith(f"({expected_percent})")
