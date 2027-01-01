@@ -224,7 +224,19 @@ class AnalyzedSeries:
     def __group_change_points_by_time(
         series: Series, change_points: ChangePoints
     ) -> ChangePointsByTime:
-        return change_points.by_time()
+        # All metrics of a series share the same index, so there is one group per run,
+        # even if several runs have the same time.
+        groups = {}
+        for cpg in change_points.by_time():
+            for metric, cp in cpg.changes.items():
+                if cp.index not in groups:
+                    groups[cp.index] = ChangePointGroup(
+                        time=cpg.time, attributes=series.attributes_at(cp.index), changes={}
+                    )
+                groups[cp.index].set(metric, cp)
+        result = ChangePointsByTime()
+        result.extend([g for _, g in sorted(groups.items(), key=lambda g: (g[1].time, g[0]))])
+        return result
 
     def get_stable_range(self, metric: str, index: int) -> (int, int):
         """

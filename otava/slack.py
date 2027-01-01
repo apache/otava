@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from math import isinf
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
 from pytz import UTC
 
@@ -132,8 +132,8 @@ class SlackNotification:
                     continue
                 date_str = self.__datetime_to_str(cpg_time)
                 if date_str not in dates_change_points:
-                    dates_change_points[date_str] = {}
-                dates_change_points[date_str][test_name] = group
+                    dates_change_points[date_str] = []
+                dates_change_points[date_str].append((test_name, group))
 
         cur = self.__init_report_dispatch()
         for date in sorted(dates_change_points):
@@ -205,9 +205,9 @@ class SlackNotification:
     def __title_block(cls, name):
         return cls.__text_block("section", "mrkdwn", f"*{name}*")
 
-    def __dates_change_points_summary(self, test_changes: Dict[str, ChangePointGroup]):
+    def __dates_change_points_summary(self, test_changes: List[Tuple[str, ChangePointGroup]]):
         fields = []
-        for test_name, group in test_changes.items():
+        for test_name, group in test_changes:
             fields.append(f"*{test_name}*")
             summary = ""
             for metric, change in group.changes.items():
