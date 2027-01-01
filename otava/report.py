@@ -148,13 +148,14 @@ class Report:
             for metric_name, cp in cpg.changes.items():
                 cp = ChangePointSerializer(cp)
                 metric = self.__series.metrics[metric_name]
-                if metric.direction * cp.forward_change_percent() < 0:
+                if cp.is_regression(metric.direction):
+                    change_percent = cp.signed_change_percent()
                     regressions.append(
                         (
                             cp.metric,
                             cp.stats.mean_1,
                             cp.stats.mean_2,
-                            cp.stats.forward_rel_change() * 100.0,
+                            "n/a" if change_percent is None else f"{change_percent:+6.1f}%",
                         )
                     )
 
@@ -162,7 +163,7 @@ class Report:
                 output.append(format_timestamp(cpg.time))
                 output.extend(
                     [
-                        "    {:16}:\t{:#8.3g}\t--> {:#8.3g}\t({:+6.1f}%)".format(*args)
+                        "    {:16}:\t{:#8.3g}\t--> {:#8.3g}\t({})".format(*args)
                         for args in regressions
                     ]
                 )

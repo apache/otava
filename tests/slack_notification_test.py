@@ -19,11 +19,12 @@ import json
 from datetime import datetime
 from typing import Dict, List
 
+import pytest
 from dateutil import tz
 
 from otava.data_selector import DataSelector
 from otava.series import Metric, Series
-from otava.slack import NotificationError, SlackNotifier
+from otava.slack import NotificationError, SlackNotification, SlackNotifier
 
 NOTIFICATION_CHANNELS = ["a-channel", "b-channel"]
 
@@ -105,3 +106,33 @@ def test_blocks_dispatch():
         assert len(dispatches[channel]) == 1, "Unexpected number of Slack messages created"
         with open("tests/resources/expected-slack-blocks.json", "r") as f:
             assert dispatches[channel][0] == json.loads(f.read())
+
+
+@pytest.mark.parametrize(
+    "before, after, direction, expected",
+    [
+        (0, 5, -1, ":red_circle: *metric*: n/a"),
+        (0, 5, 1, ":large_blue_circle: *metric*: n/a"),
+        (0, 5, 0, ":large_blue_circle: *metric*: n/a"),
+        (-10, -20, 1, ":red_circle: *metric*: -100%"),
+        (-10, -5, 1, ":large_blue_circle: *metric*: 50%"),
+        (-10, -5, -1, ":red_circle: *metric*: 50%"),
+        (-10, -10.1, 1, ":red_circle: *metric*: -1.0%"),
+        (10, 5, 1, ":red_circle: *metric*: -50%"),
+        (10, 20, 1, ":large_blue_circle: *metric*: 100%"),
+    ],
+)
+def test_change_summary_zero_and_negative_means(before, after, direction, expected):
+    series = Series(
+        "test",
+        branch=None,
+        time=list(range(40)),
+        metrics={"metric": Metric(direction, 1.0)},
+        data={"metric": [before] * 20 + [after] * 20},
+        attributes={},
+    )
+    dispatches = SlackNotification({"test": series.analyze()}).create_dispatches()
+    assert len(dispatches) == 1
+    test_name, summary = dispatches[0][-1]["fields"]
+    assert test_name["text"] == "*test*"
+    assert summary["text"] == expected + "\n"

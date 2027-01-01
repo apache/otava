@@ -212,16 +212,18 @@ class SlackNotification:
             summary = ""
             for metric, change in group.changes.items():
                 c = ChangePointSerializer(change)
-                change_percent = c.forward_change_percent()
+                change_percent = c.signed_change_percent()
                 change_emoji = self.__get_change_emoji(test_name, change)
-                if isinf(change_percent):
-                    report_percent = change_percent
+                if change_percent is None:
+                    report_percent = "n/a"
+                elif isinf(change_percent):
+                    report_percent = f"{change_percent}%"
                 # Avoid rounding decimal change points to zero
                 elif -5 < change_percent < 5:
-                    report_percent = f"{change_percent:.1f}"
+                    report_percent = f"{change_percent:.1f}%"
                 else:
-                    report_percent = round(change_percent)
-                summary += f"{change_emoji} *{change.metric}*: {report_percent}%\n"
+                    report_percent = f"{round(change_percent)}%"
+                summary += f"{change_emoji} *{change.metric}*: {report_percent}\n"
             fields.append(summary)
 
         sections = []
@@ -238,11 +240,10 @@ class SlackNotification:
     def __get_change_emoji(self, test_name, change):
         metric_direction = self.test_analyzed_series[test_name].metric(change.metric).direction
         c = ChangePointSerializer(change)
-        regression = metric_direction * c.forward_change_percent()
-        if regression >= 0:
-            return ":large_blue_circle:"
-        else:
+        if c.is_regression(metric_direction):
             return ":red_circle:"
+        else:
+            return ":large_blue_circle:"
 
 
 class SlackNotifier:
