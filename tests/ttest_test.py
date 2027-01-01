@@ -25,6 +25,19 @@ from otava.analysis import TTestSignificanceTester
 from otava.change_point_divisive.base import BaseStats, ChangePoint
 
 
+def test_ttest_classes_are_defined_in_change_point_divisive():
+    from otava.analysis import TTestSignificanceTester as AnalyzedTester
+    from otava.analysis import TTestStats as AnalyzedStats
+    from otava.change_point_divisive.significance_test import (
+        TTestSignificanceTester,
+        TTestStats,
+    )
+
+    assert AnalyzedTester is TTestSignificanceTester
+    assert AnalyzedStats is TTestStats
+    assert TTestSignificanceTester.__module__ == "otava.change_point_divisive.significance_test"
+
+
 def test_ttest_uses_sample_variance_for_significance():
     tester = TTestSignificanceTester(0.05)
 
