@@ -417,16 +417,25 @@ class ChangePoints:
         return self.pivot()
 
     def append(self, cpg: ChangePointGroup):
+        """
+        Add a group at the end. A group with the same time as the last one is merged into it,
+        unless they share a metric: several runs can have the same time, and then a later change
+        point of that metric starts a new group.
+        """
         if not isinstance(cpg, ChangePointGroup):
             raise TypeError("ChangePoints.append() takes as argument one ChangePointGroup.")
 
         if (not self._change_points) or cpg.time > self._change_points[-1].time:
             self._change_points.append(cpg)
         elif self._change_points and cpg.time == self._change_points[-1].time:
-            for metric, cp in cpg.changes.items():
-                if metric in self._change_points[-1].changes:
-                    raise KeyError("Duplicate keys. Shouldn't happen.")
-                self._change_points[-1].changes[metric] = cp
+            last = self._change_points[-1].changes
+            shared_metrics = [metric for metric in cpg.changes if metric in last]
+            if any(cpg.changes[metric].index <= last[metric].index for metric in shared_metrics):
+                raise KeyError("Duplicate keys. Shouldn't happen.")
+            if shared_metrics:
+                self._change_points.append(cpg)
+            else:
+                last.update(cpg.changes)
         else:
             # TODO: logging
             # print(self._change_points)
@@ -436,13 +445,14 @@ class ChangePoints:
             )
 
     def extend(self, cps: list[ChangePointGroup]):
+        """Add groups at the end as they are. Groups with the same time are not merged."""
         errmsg = "ChangePoints.extend() takes as argument a list of ChangePointGroup objects."
         if not isinstance(cps, list):
             raise TypeError(errmsg)
         for obj in cps:
             if not isinstance(obj, ChangePointGroup):
                 raise TypeError(errmsg)
-            if (not self._change_points) or obj.time > self._change_points[-1].time:
+            if (not self._change_points) or obj.time >= self._change_points[-1].time:
                 self._change_points.append(obj)
             else:
                 raise ValueError(
@@ -505,7 +515,7 @@ class ChangePoints:
         for cpg in self._change_points:
             selected = cpg.select_metrics(m)
             if selected.changes:
-                filtered.append(selected)
+                filtered.extend([selected])
         return filtered
 
     def get_change_points_for_metric(self, m: str):
@@ -619,9 +629,20 @@ class ChangePointsByMetric(ChangePoints):
                 assert isinstance(cpg, ChangePointGroup)
                 intermediate.append(cpg)
         cp_by_time = ChangePointsByTime()
-        for cpg in sorted(intermediate, key=lambda cpg: cpg.time):
+        # Several runs can have the same time, the index keeps those in order
+        for cpg in sorted(
+            intermediate,
+            key=lambda cpg: (cpg.time, min((cp.index for cp in cpg), default=-1)),
+        ):
             cp_by_time.append(cpg.select_metrics(list(cpg.metrics())))
         return cp_by_time
+
+    def __is_after_last(self, metric: str, cpg: ChangePointGroup) -> bool:
+        """Whether cpg can be added to the metric. Runs with the same time are ordered by index."""
+        if not self._change_points[metric]:
+            return True
+        last = self._change_points[metric][-1]
+        return (cpg.time, cpg[metric].index) > (last.time, last[metric].index)
 
     def append(self, cpg: ChangePointGroup):
         if not isinstance(cpg, ChangePointGroup):
@@ -634,7 +655,7 @@ class ChangePointsByMetric(ChangePoints):
                     raise ValueError(
                         f"metric field is not internally consistent. {metric1} != {cp.metric} at {cpg.time}"
                     )
-            if (not self._change_points[metric]) or cpg.time > self._change_points[metric][-1].time:
+            if self.__is_after_last(metric, cpg):
                 self._change_points[metric].append(cpg.select_metrics(metric))
             else:
                 raise ValueError(
@@ -655,9 +676,7 @@ class ChangePointsByMetric(ChangePoints):
                     )
                 if metric1 not in self._change_points:
                     self._change_points[metric1] = []
-                if (not self._change_points[metric1]) or cpg.time > self._change_points[metric1][
-                    -1
-                ].time:
+                if self.__is_after_last(metric1, cpg):
                     self._change_points[metric1].append(cpg.select_metrics(metric1))
                 else:
                     raise ValueError(
