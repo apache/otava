@@ -141,6 +141,70 @@ def test_import_csv_last_n_points():
     assert len(series.attributes["commit"]) == 5
 
 
+def write_csv(tmp_path, rows):
+    path = tmp_path / "data.csv"
+    lines = ["time,commit,metric1,metric2"]
+    lines += [f"2024.01.{day:02d} 3:00:00 +0100,aaa{day},{day * 100},{day}.5" for day in rows]
+    path.write_text("\n".join(lines) + "\n")
+    return str(path)
+
+
+def test_import_csv_rows_out_of_order_are_sorted_by_time(tmp_path):
+    # A newest-first export must give the same series as the ascending file,
+    # with metric values and attributes staying aligned with their timestamps.
+    importer = CsvImporter()
+    ascending = importer.fetch_data(csv_test_config(write_csv(tmp_path, [1, 2, 3, 4])), data_selector())
+    descending = importer.fetch_data(
+        csv_test_config(write_csv(tmp_path, [4, 3, 2, 1])), data_selector()
+    )
+    shuffled = importer.fetch_data(csv_test_config(write_csv(tmp_path, [3, 1, 4, 2])), data_selector())
+
+    for series in (descending, shuffled):
+        assert series.time == ascending.time
+        assert series.data == ascending.data
+        assert series.attributes == ascending.attributes
+    assert ascending.data["m1"] == [100.0, 200.0, 300.0, 400.0]
+    assert ascending.attributes["commit"] == ["aaa1", "aaa2", "aaa3", "aaa4"]
+
+
+def test_import_csv_last_n_points_keeps_most_recent_when_out_of_order(tmp_path):
+    # --last is applied after sorting, so it keeps the most recent points,
+    # not the last rows of a newest-first file (which would be the oldest).
+    selector = data_selector()
+    selector.last_n_points = 2
+    series = CsvImporter().fetch_data(csv_test_config(write_csv(tmp_path, [4, 3, 2, 1])), selector)
+    assert series.data["m1"] == [300.0, 400.0]
+    assert series.attributes["commit"] == ["aaa3", "aaa4"]
+
+
+def test_import_csv_rows_sorted_by_subsecond_time(tmp_path):
+    # Rows within the same second must be ordered by their actual time, not
+    # kept in file order just because their whole-second timestamps are equal.
+    path = tmp_path / "subsecond.csv"
+    path.write_text(
+        "time,commit,metric1,metric2\n"
+        "2024.01.01 3:00:01.100 +0100,cA,300,3.5\n"
+        "2024.01.01 3:00:00.900 +0100,cB,100,1.5\n"
+        "2024.01.01 3:00:01.050 +0100,cC,200,2.5\n"
+    )
+    series = CsvImporter().fetch_data(csv_test_config(str(path)), data_selector())
+    assert series.attributes["commit"] == ["cB", "cC", "cA"]
+    assert series.data["m1"] == [100.0, 200.0, 300.0]
+    # The timestamps handed to Series stay whole seconds.
+    assert series.time[1] == series.time[2] == series.time[0] + 1
+
+
+def test_import_csv_duplicate_attribute_column_raises_error(tmp_path):
+    # Configuring the same attribute twice collects two values per row.
+    # Sorting must not silently truncate that column to one value per row
+    # (which would misalign it); it is rejected instead.
+    config = csv_test_config(write_csv(tmp_path, [2, 1]))
+    config.attributes = ["commit", "commit"]
+    with pytest.raises(DataImportError) as exc_info:
+        CsvImporter().fetch_data(config, data_selector())
+    assert "commit" in exc_info.value.message
+
+
 def test_import_histostat():
     test = HistoStatTestConfig(name="test", file="tests/resources/histostat.csv")
     importer = HistoStatImporter()

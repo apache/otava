@@ -280,7 +280,10 @@ class CsvImporter(Importer):
                     metric_indexes.remove(time_index)
 
                 # Initialize empty lists to store the data and metadata:
-                time: List[int] = []
+                # Keep the parsed datetimes (not just whole seconds) so rows
+                # can be sorted below at sub-second precision; the integer
+                # timestamps handed to Series are derived from them.
+                timestamps: List[datetime] = []
                 data: Dict[str, List[float]] = {}
                 for n in metric_names:
                     data[n] = []
@@ -308,7 +311,7 @@ class CsvImporter(Importer):
                         continue
                     if until_time is not None and ts >= until_time:
                         continue
-                    time.append(int(ts.timestamp()))
+                    timestamps.append(ts)
 
                     # Read metric values. Note we can still fail on conversion to float,
                     # because the user is free to override the column selection and thus
@@ -339,6 +342,38 @@ class CsvImporter(Importer):
 
                 # Convert metrics to series.Metrics
                 metrics = {m.name: Metric(m.direction, m.scale) for m in metrics.values()}
+
+                # Every column must hold exactly one value per row before
+                # the rows are permuted below. A column configured twice
+                # (e.g. attributes=["commit", "commit"]) collects two values
+                # per row, and permuting it by row index would silently
+                # drop the extra values and misalign the rest, so reject it
+                # here instead of letting it reach Series.
+                for columns in (data, attributes):
+                    for name, column in columns.items():
+                        if len(column) != len(timestamps):
+                            raise DataImportError(
+                                f"Test {test_conf.name}: column '{name}' has "
+                                f"{len(column)} values for {len(timestamps)} rows. "
+                                f"Check that it is not configured more than once."
+                            )
+
+                # Rows are not guaranteed to be in chronological order (e.g. a
+                # newest-first export). Sort by time, keeping every column
+                # aligned, so the analysis sees the series in time order and
+                # --last below keeps the most recent points rather than the
+                # last rows of the file. Sort by the parsed datetimes rather
+                # than whole seconds, so rows within the same second are
+                # ordered by their actual (sub-second) time; the sort is
+                # stable, so rows sharing a timestamp keep their file order.
+                # parse_datetime always returns timezone-aware datetimes, so
+                # ordering them agrees with ordering their timestamps, and
+                # the integer seconds in `time` are unchanged.
+                order = sorted(range(len(timestamps)), key=lambda i: timestamps[i])
+                time = [int(timestamps[i].timestamp()) for i in order]
+                if order != list(range(len(timestamps))):
+                    data = {k: [v[i] for i in order] for k, v in data.items()}
+                    attributes = {k: [v[i] for i in order] for k, v in attributes.items()}
 
                 # Leave last n points:
                 time = time[-selector.last_n_points :]
