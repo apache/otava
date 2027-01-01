@@ -219,6 +219,53 @@ def test_get_stable_range():
     assert test.get_stable_range("series2", 3) == (0, 4)
 
 
+@pytest.mark.parametrize("orig_edivisive", [False, True])
+def test_get_stable_range_without_change_points(orig_edivisive):
+    step = [10.0, 10.1, 9.9, 10.0, 10.1, 9.9, 20.0, 20.1, 19.9, 20.0, 20.1, 19.9]
+    flat = [10.0, 10.1, 9.9, 10.0, 10.1, 9.9, 10.0, 10.1, 9.9, 10.0, 10.1, 9.9]
+
+    def analyze(data):
+        return Series(
+            "test",
+            branch=None,
+            time=list(range(12)),
+            metrics={name: Metric(1, 1.0) for name in data},
+            data=data,
+            attributes={},
+        ).analyze(AnalysisOptions(orig_edivisive=orig_edivisive))
+
+    only_flat = analyze({"flat": flat})
+    both = analyze({"step": step, "flat": flat})
+    for index in (0, 5, 6, 11):
+        assert only_flat.get_stable_range("flat", index) == (0, 12)
+        assert both.get_stable_range("flat", index) == (0, 12)
+        assert both.get_stable_range("step", index) == ((0, 6) if index < 6 else (6, 12))
+
+    # a metric that isn't in the series is still an error
+    with pytest.raises(KeyError):
+        both.get_stable_range("unknown", 0)
+
+
+def test_get_stable_range_between_change_points():
+    values = [10.0, 10.1, 9.9, 10.0, 10.1, 9.9]
+    values = values + [v + 10 for v in values] + [v + 20 for v in values]
+    test = Series(
+        "test",
+        branch=None,
+        time=list(range(18)),
+        metrics={"series": Metric(1, 1.0)},
+        data={"series": values},
+        attributes={},
+    ).analyze()
+
+    assert test.get_stable_range("series", 0) == (0, 6)
+    assert test.get_stable_range("series", 5) == (0, 6)
+    assert test.get_stable_range("series", 6) == (6, 12)
+    assert test.get_stable_range("series", 11) == (6, 12)
+    assert test.get_stable_range("series", 12) == (12, 18)
+    assert test.get_stable_range("series", 17) == (12, 18)
+
+
 def test_incremental_otava():
     series_1 = [1.02, 0.95, 0.99, 1.00, 1.12, 0.90, 0.50, 0.51, 0.48, 0.48, 0.55]
     series_2 = [2.02, 2.03, 2.01, 2.04, 1.82, 1.85, 1.79, 1.81, 1.80, 1.76, 1.78]
