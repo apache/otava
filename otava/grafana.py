@@ -24,6 +24,9 @@ from pytz import UTC
 
 from otava._optional import import_optional_dependency
 
+# Grafana returns only 100 annotations unless the request sets a limit
+INITIAL_ANNOTATIONS_LIMIT = 1000
+
 
 def _requests_module():
     return import_optional_dependency("requests", "grafana")
@@ -79,6 +82,8 @@ class Grafana:
         self, start: Optional[datetime], end: Optional[datetime], tags: List[str] = None
     ) -> List[Annotation]:
         """
+        Returns all matching annotations, however many there are.
+
         Reference:
         - https://grafana.com/docs/grafana/latest/http_api/annotations/#find-annotations
         """
@@ -91,12 +96,21 @@ class Grafana:
             query_parameters["to"] = int(end.timestamp() * 1000)
         if tags is not None:
             query_parameters["tags"] = [escape(tag) for tag in tags]
+        limit = INITIAL_ANNOTATIONS_LIMIT
         try:
-            response = requests.get(
-                url=url, params=query_parameters, auth=(self.__user, self.__password)
-            )
-            response.raise_for_status()
-            json = response.json()
+            while True:
+                query_parameters["limit"] = limit
+                response = requests.get(
+                    url=url, params=query_parameters, auth=(self.__user, self.__password)
+                )
+                response.raise_for_status()
+                json = response.json()
+                if len(json) < limit:
+                    break
+                # There may be more. The API has no offset, and paging by time could miss
+                # annotations with equal timestamps, so ask again with a higher limit.
+                limit *= 10
+
             annotations = []
             for annotation_json in json:
                 annotation = Annotation(
